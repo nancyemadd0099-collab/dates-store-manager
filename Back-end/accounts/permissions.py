@@ -1,32 +1,13 @@
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
-NOT_VERIFIED = {
-    'detail': 'لازم تأكد بريدك الإلكتروني أولًا',
-    'code': 'email_not_verified',   # الفرونت بيقرأه ويفتح شاشة التأكيد
-}
-
-
-def is_verified(user):
-    """اللي عليه بريد لازم يكون مؤكد. واللي معاه رقم بس مفيش وسيلة تأكيد له"""
-    return not (user.email and not user.email_verified)
-
 
 def verified_user_or_none(request):
     """المستخدم المسجّل (أو None لو مش مسجّل). وبيرفض اللي بريده مش مؤكد"""
     user = request.user
     if not (user and user.is_authenticated):
         return None
-    if not is_verified(user):
-        raise PermissionDenied(NOT_VERIFIED)
     return user
-
-
-class IsVerifiedUser(BasePermission):
-    """الافتراضي لكل الـ API: مسجّل + بريده مؤكد"""
-
-    def has_permission(self, request, view):
-        return verified_user_or_none(request) is not None
 
 
 class IsSystemAdmin(BasePermission):

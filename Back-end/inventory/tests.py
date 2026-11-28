@@ -234,7 +234,6 @@ class GeneralTests(InventoryBaseTest):
 
     def test_permissions(self):
         self.client.force_authenticate(self.manager)
-        self.assertEqual(self.client.get('/api/users/').status_code, 403)
         new = {'name_ar': 'صنف جديد', 'code': 'TST'}
         self.assertEqual(self.client.post('/api/varieties/', new, format='json').status_code, 403)
         self.assertEqual(

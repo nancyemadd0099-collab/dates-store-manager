@@ -6,13 +6,13 @@ from .models import ActivityLog, User
 
 @admin.register(User)
 class CustomUserAdmin(UserAdmin):
-    list_display = ('username', 'display_name', 'email', 'phone', 'role', 'is_active')
-    search_fields = ('username', 'display_name', 'email', 'phone')
+    list_display = ('username', 'display_name', 'email', 'role', 'is_active')
+    search_fields = ('username', 'display_name', 'email')
     fieldsets = UserAdmin.fieldsets + (
-        ('بيانات إضافية', {'fields': ('display_name', 'phone', 'role')}),
+        ('بيانات إضافية', {'fields': ('display_name', 'role')}),
     )
     add_fieldsets = UserAdmin.add_fieldsets + (
-        ('بيانات إضافية', {'fields': ('display_name', 'email', 'phone', 'role')}),
+        ('بيانات إضافية', {'fields': ('display_name', 'email', 'role')}),
     )
 
 

@@ -1,6 +1,5 @@
 
 import os
-from datetime import timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -41,7 +40,6 @@ INSTALLED_APPS = [
 
     # مكتبات خارجية
     'rest_framework',
-    'rest_framework_simplejwt',
     'corsheaders',
     'django_filters',
 
@@ -147,11 +145,10 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # ======================================================================
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ),
     'DEFAULT_PERMISSION_CLASSES': (
-        'accounts.permissions.IsVerifiedUser',
+        'rest_framework.permissions.IsAuthenticated',
     ),
     'DEFAULT_PAGINATION_CLASS': 'config.pagination.StandardPagination',
     'DEFAULT_THROTTLE_CLASSES': (
@@ -159,16 +156,8 @@ REST_FRAMEWORK = {
     ),
     'DEFAULT_THROTTLE_RATES': {
         'user': '5000/hour',
-        'login': '5/minute',
-        'otp': '10/hour',
     },
-        'DEFAULT_THROTTLE_RATES': {
-        'user': '5000/hour',
-        'login': '5/minute',
-        'otp': '10/hour',          # طلب الكود
-        'otp_verify': '30/hour',   # فحص الكود وكلمة المرور الجديدة
-    },
-    # عدد الـ proxies اللي قدام Django (Nginx = 1). مهم لحماية الدخول (اشرح تحت)
+    # عدد الـ proxies اللي قدام Django (Nginx = 1)
     'NUM_PROXIES': int(os.getenv('NUM_PROXIES', '0')),
 }
 
@@ -179,8 +168,6 @@ if not DEBUG:
     )
 
 SIMPLE_JWT = {
-    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
-    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
     'UPDATE_LAST_LOGIN': True,
 }
 
@@ -214,14 +201,6 @@ LOGGING = {
     'root': {'handlers': ['console'], 'level': os.getenv('LOG_LEVEL', 'INFO')},
 }
 
-# ======================================================================
-# تسجيل الدخول برقم الهاتف أو البريد أو اسم المستخدم
-# ======================================================================
-AUTHENTICATION_BACKENDS = ['accounts.backends.IdentifierBackend']
-# الدولة اللي بتتفسّر بيها الأرقام المحلية (بدون +كود الدولة)
-PHONE_DEFAULT_REGION = os.getenv('PHONE_DEFAULT_REGION', 'EG')
-
-
 
 # ======================================================================
 # البريد الإلكتروني (أكواد التأكيد واستعادة كلمة المرور)
@@ -237,10 +216,7 @@ EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
 EMAIL_USE_TLS = env_bool('EMAIL_USE_TLS', True)
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
-EMAIL_TIMEOUT = 10   # ثواني: لو Gmail مردّش مبنعلّقش الطلب
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'noreply@localhost')
-SITE_NAME = os.getenv('SITE_NAME', 'مخزن التمور')
 
-# صلاحية توكن كلمة المرور الجديدة (بعد ما الكود يتأكد): 10 دقايق
-PASSWORD_RESET_TIMEOUT = 600
+
 

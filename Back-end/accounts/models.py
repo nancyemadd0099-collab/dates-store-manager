@@ -1,9 +1,7 @@
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
-from django.core.exceptions import ValidationError
 from django.db import models
 
-from .phone import normalize_phone
 
 
 class User(AbstractUser):
@@ -12,7 +10,6 @@ class User(AbstractUser):
         WAREHOUSE_MANAGER = 'warehouse_manager', 'مدير المخزن'
 
     display_name = models.CharField('الاسم المعروض', max_length=150, blank=True)
-    phone = models.CharField('رقم الهاتف', max_length=20, blank=True, default='')
     email_verified = models.BooleanField('البريد مؤكد', default=False)
     role = models.CharField(
         'الدور', max_length=20,
@@ -22,43 +19,21 @@ class User(AbstractUser):
     class Meta:
         verbose_name = 'مستخدم'
         verbose_name_plural = 'المستخدمون'
-        # فريد "لما يكون مكتوب" بس: أكتر من مستخدم يقدر يسيب الإيميل أو الرقم فاضي
+        # فريد "لما يكون مكتوب" بس: أكتر من مستخدم يقدر يسيب الإيميل 
         constraints = [
             models.UniqueConstraint(
                 fields=['email'], condition=~models.Q(email=''),
                 name='unique_user_email_when_set',
             ),
-            models.UniqueConstraint(
-                fields=['phone'], condition=~models.Q(phone=''),
-                name='unique_user_phone_when_set',
-            ),
         ]
 
-    def clean(self):
-        # بيتنفذ من لوحة الأدمن: بيتأكد إن الرقم صحيح وبيوحّد صيغته
-        super().clean()
-        if self.phone:
-            normalized = normalize_phone(self.phone)
-            if not normalized:
-                raise ValidationError({'phone': 'رقم الهاتف غير صحيح'})
-            self.phone = normalized
 
     def save(self, *args, **kwargs):
-        # الإيميل دايمًا حروف صغيرة (عشان user@Gmail.com = user@gmail.com)
         self.email = (self.email or '').strip().lower()
-        if self.phone:
-            self.phone = normalize_phone(self.phone) or self.phone
+
         if not self.display_name:
             self.display_name = self.get_full_name() or self.username
 
-        # لو البريد اتغيّر: التأكيد القديم مبقاش صالح
-        update_fields = kwargs.get('update_fields')
-        if self.pk and (update_fields is None or 'email' in update_fields):
-            old = User.objects.filter(pk=self.pk).values_list('email', flat=True).first()
-            if old is not None and old != self.email:
-                self.email_verified = False
-                if update_fields is not None:
-                    kwargs['update_fields'] = [*update_fields, 'email_verified']
         super().save(*args, **kwargs)
 
     def __str__(self):

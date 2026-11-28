@@ -27,10 +27,6 @@ from .health import health
 urlpatterns = [
     path('health/', health, name='health'),
     path('admin/', admin.site.urls),
-    path('api/auth/', include(accounts_urls.auth_urlpatterns)),
     path('api/', include(accounts_urls.router.urls)),
     path('api/', include('inventory.urls')),
-] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT) 
-
-
-
+] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
