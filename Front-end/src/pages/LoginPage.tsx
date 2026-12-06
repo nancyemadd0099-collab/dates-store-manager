@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import {
   Eye,
   EyeOff,
@@ -146,7 +147,7 @@ export default function LoginPage() {
                 noValidate
               >
                 <Field
-                  label="اسم المستخدم أو البريد الإلكتروني"
+                  label="اسم المستخدم"
                   error={userErr}
                 >
                   <TextInput
@@ -199,12 +200,12 @@ export default function LoginPage() {
                     checked={remember}
                     onChange={setRemember}
                   />
-                  <button
-                    type="button"
+                  <Link
+                    to="/forgot-password"
                     className="text-xs font-medium text-palm-600 hover:text-palm-800 hover:underline"
                   >
                     نسيت كلمة المرور؟
-                  </button>
+                  </Link>
                 </div>
 
                 <Button

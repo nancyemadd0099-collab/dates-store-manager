@@ -1,125 +1,86 @@
-
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
-import { useState } from "react";
 import { AuthProvider, useAuth } from "@/store/AuthContext";
-import { StoreProvider } from "@/store/StoreContext";
 import { ToastHost } from "@/components/ui/Toast";
-import LoginPage from "@/pages/LoginPage";
 import DashboardLayout from "@/components/layout/DashboardLayout";
-import DashboardPage from "@/pages/DashboardPage";
-import VarietiesPage, { VarietyDetailPage } from "@/pages/VarietiesPage";
-import SuppliersPage, { SupplierDetailPage } from "@/pages/SuppliersPage";
-import ReceiptsPage from "@/pages/ReceiptsPage";
-import IssuesPage from "@/pages/IssuesPage";
-import LossesPage from "@/pages/LossesPage";
-import InventoryPage from "@/pages/InventoryPage";
-import MovementsPage from "@/pages/MovementsPage";
-import ReportsPage from "@/pages/ReportsPage";
-import UsersPage from "@/pages/UsersPage";
-import SettingsPage from "@/pages/SettingsPage";
+import LoginPage from "@/pages/LoginPage";
+import ForgotPasswordPage from "@/pages/ForgotPasswordPage";
+import ResetPasswordPage from "@/pages/ResetPasswordPage";
 
-type Route =
-  | "dashboard"
-  | "varieties"
-  | "varieties-detail"
-  | "suppliers"
-  | "suppliers-detail"
-  | "receipts"
-  | "issues"
-  | "losses"
-  | "inventory"
-  | "movements"
-  | "reports"
-  | "users"
-  | "settings";
+function LoadingScreen() {
+  return (
+    <div className="grid min-h-screen place-items-center bg-cream-100">
+      <Loader2 className="h-6 w-6 animate-spin text-palm-700" />
+    </div>
+  );
+}
 
-function AppShell() {
+/** صفحة لم تُنقل بعد — ستُستبدل في المراحل القادمة */
+export function PlaceholderPage({ title }: { title: string }) {
+  return (
+    <div className="card flex flex-col items-center justify-center p-12 text-center animate-fade-in">
+      <p className="text-lg font-bold text-palm-900">{title}</p>
+      <p className="mt-1.5 text-sm text-sage-600">
+        سيتم ربط هذه الصفحة بالـ API في مرحلة لاحقة
+      </p>
+    </div>
+  );
+}
+
+function ProtectedLayout() {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
-  const [route, setRoute] = useState<Route>("dashboard");
-  const [detailId, setDetailId] = useState<string | null>(null);
-
-  if (loading) {
-    return (
-      <div className="grid min-h-screen place-items-center bg-cream-100">
-        <Loader2 className="h-6 w-6 animate-spin text-palm-700" />
-      </div>
-    );
-  }
-
-  if (!user) {
-    return <LoginPage />;
-  }
-
-  function navigate(id: string, param?: string) {
-    setRoute(id as Route);
-    setDetailId(param ?? null);
-
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  }
-
-  let page: React.ReactNode = null;
-
-  switch (route) {
-    case "dashboard":
-      page = <DashboardPage onNavigate={navigate} />;
-      break;
-    case "varieties":
-      page = <VarietiesPage onOpenDetail={(id) => navigate("varieties-detail", id)} />;
-      break;
-    case "varieties-detail":
-      page = <VarietyDetailPage id={detailId ?? ""} onBack={() => navigate("varieties")} />;
-      break;
-    case "suppliers":
-      page = <SuppliersPage onOpenDetail={(id) => navigate("suppliers-detail", id)} />;
-      break;
-    case "suppliers-detail":
-      page = <SupplierDetailPage id={detailId ?? ""} onBack={() => navigate("suppliers")} />;
-      break;
-    case "receipts":
-      page = <ReceiptsPage />;
-      break;
-    case "issues":
-      page = <IssuesPage />;
-      break;
-    case "losses":
-      page = <LossesPage />;
-      break;
-    case "inventory":
-      page = <InventoryPage />;
-      break;
-    case "movements":
-      page = <MovementsPage />;
-      break;
-    case "reports":
-      page = <ReportsPage />;
-      break;
-    case "users":
-      page = <UsersPage />;
-      break;
-    case "settings":
-      page = <SettingsPage />;
-      break;
-    default:
-      page = <DashboardPage onNavigate={navigate} />;
-  }
+  if (loading) return <LoadingScreen />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
 
   return (
-    <DashboardLayout active={route} onNavigate={navigate}>
-      {page}
+    <DashboardLayout>
+      <Routes>
+        <Route path="/" element={<PlaceholderPage title="الرئيسية" />} />
+        <Route path="/varieties" element={<PlaceholderPage title="أصناف البلح" />} />
+        <Route path="/suppliers" element={<PlaceholderPage title="الموردون" />} />
+        <Route path="/customers" element={<PlaceholderPage title="العملاء" />} />
+        <Route path="/receipts" element={<PlaceholderPage title="الوارد والاستلام" />} />
+        <Route path="/conversions" element={<PlaceholderPage title="تحويل الكراتين" />} />
+        <Route path="/issues" element={<PlaceholderPage title="الصادر" />} />
+        <Route path="/payments" element={<PlaceholderPage title="تحصيلات العملاء" />} />
+        <Route path="/inventory" element={<PlaceholderPage title="رصيد المخزن والدفعات" />} />
+        <Route path="/movements" element={<PlaceholderPage title="سجل الحركات" />} />
+        <Route path="/reports" element={<PlaceholderPage title="التقارير" />} />
+        <Route path="/users" element={<PlaceholderPage title="المستخدمون" />} />
+        <Route path="/activity" element={<PlaceholderPage title="سجل النشاط" />} />
+        <Route path="/settings" element={<PlaceholderPage title="الإعدادات" />} />
+        <Route path="*" element={<PlaceholderPage title="الصفحة غير موجودة" />} />
+      </Routes>
     </DashboardLayout>
   );
+}
+
+function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) return <LoadingScreen />;
+  if (user) return <Navigate to="/" replace />;
+  return <>{children}</>;
 }
 
 export default function App() {
   return (
     <AuthProvider>
-      <StoreProvider>
-        <AppShell />
-        <ToastHost />
-      </StoreProvider>
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            <PublicOnlyRoute>
+              <LoginPage />
+            </PublicOnlyRoute>
+          }
+        />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/*" element={<ProtectedLayout />} />
+      </Routes>
+      <ToastHost />
     </AuthProvider>
   );
 }

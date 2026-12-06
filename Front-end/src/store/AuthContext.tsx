@@ -128,7 +128,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const { data } = await api.post<{ access: string; refresh: string }>(
           "/auth/login/",
-          { username: username.trim(), password }
+          { username: username.trim(), password, remember }
         );
         tokenStore.set(data.access, data.refresh, remember);
         const me = await api.get<ApiUser>("/auth/me/");
