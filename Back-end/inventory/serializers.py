@@ -2,15 +2,14 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from .constants import CARTONS_PER_MASTER
-
+from .constants import BIG_CARTON_KG, CARTONS_PER_MASTER
 from .models import (
-    AppSettings, Batch, Customer, DateVariety, Issue, IssueItem, Receipt,
-    ReceiptItem, StockMovement, Supplier, SupplierPayment,
-    SupplierPaymentAllocation, CustomerPayment, CustomerPaymentAllocation,
+    AppSettings, Batch, Conversion, Customer, CustomerPayment,
+    CustomerPaymentAllocation, DateVariety, Issue, IssueItem, Receipt,
+    ReceiptItem, StockMovement, Supplier,
 )
 from .money import money, percent
-from .services import save_issue, save_receipt, save_supplier_payment, save_customer_payment
+from .services import save_conversion, save_customer_payment, save_issue, save_receipt
 
 
 # ------------------------------------------------------------ الأصناف
@@ -55,16 +54,16 @@ class ReceiptItemSerializer(serializers.ModelSerializer):
     variety_name = serializers.CharField(source='variety.name_ar', read_only=True)
     variety_code = serializers.CharField(source='variety.code', read_only=True)
     batch_code = serializers.CharField(source='batch.code', read_only=True, allow_null=True)
-    cartons = serializers.IntegerField(read_only=True)  # أوتوماتيك = الماستر × 4
-    line_cost_sar = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
+    cartons = serializers.IntegerField(read_only=True)  # تلقائي = الماستر × 4
+    weight_kg = serializers.DecimalField(              # تلقائي = الكراتين × 3.5
+        max_digits=18, decimal_places=2, read_only=True)
     line_cost_egp = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
 
     class Meta:
         model = ReceiptItem
         fields = (
             'id', 'variety', 'variety_name', 'variety_code', 'masters', 'cartons',
-            'weight_kg', 'price_per_master', 'line_cost_sar', 'line_cost_egp',
-            'batch', 'batch_code',
+            'weight_kg', 'total_price_sar', 'line_cost_egp', 'batch', 'batch_code',
         )
         read_only_fields = ('id', 'batch')
 
@@ -112,7 +111,7 @@ class ReceiptSerializer(serializers.ModelSerializer):
         if 'items' not in validated_data:  # تعديل جزئي: نعيد بناء الشحنة بنفس بنودها
             validated_data['items'] = [
                 {'variety': i.variety, 'masters': i.masters,
-                 'weight_kg': i.weight_kg, 'price_per_master': i.price_per_master}
+                 'total_price_sar': i.total_price_sar}
                 for i in instance.items.all()
             ]
         return save_receipt(self.context['request'].user, validated_data, instance)
@@ -123,59 +122,92 @@ class BatchSerializer(serializers.ModelSerializer):
     variety_name = serializers.CharField(source='variety.name_ar', read_only=True)
     supplier_name = serializers.CharField(source='supplier.name', read_only=True)
     initial_cartons = serializers.IntegerField(read_only=True)
-    # الأرقام دي جاية من annotate في الـ view (الأساس كراتين)
-    received_cartons = serializers.IntegerField(read_only=True)
-    received_kg = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
-    issued_cartons = serializers.IntegerField(read_only=True)
-    issued_kg = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
-    balance_cartons = serializers.IntegerField(read_only=True)
-    balance_masters = serializers.SerializerMethodField()        # ماستر كاملة
-    balance_loose_cartons = serializers.SerializerMethodField()  # كراتين زيادة
-    balance_kg = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
-    stock_value_sar = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
+    initial_weight_kg = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
+    total_cost_egp = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
+    # الأرقام دي جاية من annotate في الـ view
+    received_big = serializers.IntegerField(read_only=True)     # وارد (3.5 كجم)
+    converted_big = serializers.IntegerField(read_only=True)    # اتفتح للتحويل (3.5 كجم)
+    converted_small = serializers.IntegerField(read_only=True)  # ناتج التحويل (1 كجم)
+    issued_big = serializers.IntegerField(read_only=True)
+    issued_small = serializers.IntegerField(read_only=True)
+    balance_big = serializers.IntegerField(read_only=True)      # الرصيد: كراتين 3.5 كجم
+    balance_small = serializers.IntegerField(read_only=True)    # الرصيد: كراتين 1 كجم
     stock_value_egp = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
 
     class Meta:
         model = Batch
         fields = (
             'id', 'code', 'variety', 'variety_name', 'supplier', 'supplier_name',
-            'receipt_date', 'cost_per_master', 'exchange_rate',
+            'receipt_date', 'total_cost_sar', 'total_cost_egp', 'exchange_rate',
             'initial_masters', 'initial_cartons', 'initial_weight_kg',
-            'received_cartons', 'received_kg', 'issued_cartons', 'issued_kg',
-            'balance_cartons', 'balance_masters', 'balance_loose_cartons',
-            'balance_kg', 'stock_value_sar', 'stock_value_egp',
+            'received_big', 'converted_big', 'converted_small',
+            'issued_big', 'issued_small', 'balance_big', 'balance_small',
+            'stock_value_egp',
         )
         read_only_fields = fields
 
-    def get_balance_masters(self, obj):
-        return obj.balance_cartons // CARTONS_PER_MASTER
 
-    def get_balance_loose_cartons(self, obj):
-        return obj.balance_cartons % CARTONS_PER_MASTER
+# ------------------------------------------------------------ التحويل
+class ConversionSerializer(serializers.ModelSerializer):
+    # اختياري: لو اتبعت لازم يطابق صنف الدفعة (بيمنع اختيار صنف ودفعة مش لبعض)
+    variety = serializers.PrimaryKeyRelatedField(
+        queryset=DateVariety.objects.all(), write_only=True, required=False)
+    variety_id = serializers.IntegerField(source='batch.variety_id', read_only=True)
+    variety_name = serializers.CharField(source='batch.variety.name_ar', read_only=True)
+    batch_code = serializers.CharField(source='batch.code', read_only=True)
+    created_by_name = serializers.CharField(source='created_by.display_name', read_only=True)
+
+    class Meta:
+        model = Conversion
+        fields = (
+            'id', 'reference', 'date', 'variety', 'variety_id', 'variety_name',
+            'batch', 'batch_code', 'big_cartons', 'small_cartons',
+            'conversion_cost_egp', 'notes', 'created_by', 'created_by_name',
+        )
+        read_only_fields = ('id', 'reference', 'small_cartons', 'created_by')
+
+    def validate(self, attrs):
+        variety = attrs.pop('variety', None)
+        batch = attrs.get('batch')
+        if variety and batch and variety.pk != batch.variety_id:
+            raise serializers.ValidationError('الدفعة دي مش من الصنف المختار')
+        return attrs
+
+    def create(self, validated_data):
+        return save_conversion(self.context['request'].user, validated_data)
+
+    def update(self, instance, validated_data):
+        return save_conversion(self.context['request'].user, validated_data, instance)
 
 
 # ------------------------------------------------------------ الصادر
 class IssueItemSerializer(serializers.ModelSerializer):
-    batch_code = serializers.CharField(source='batch.code', read_only=True)
+    variety = serializers.PrimaryKeyRelatedField(
+        queryset=DateVariety.objects.all(), write_only=True, required=False)
+    variety_id = serializers.IntegerField(source='batch.variety_id', read_only=True)
     variety_name = serializers.CharField(source='batch.variety.name_ar', read_only=True)
-    total_cartons = serializers.IntegerField(read_only=True)  # (ماستر × 4) + كراتين
+    batch_code = serializers.CharField(source='batch.code', read_only=True)
     line_revenue = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
     line_cost_egp = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
 
     class Meta:
         model = IssueItem
         fields = (
-            'id', 'batch', 'batch_code', 'variety_name', 'masters', 'cartons',
-            'total_cartons', 'weight_kg', 'price_per_master', 'note',
-            'line_revenue', 'line_cost_egp',
+            'id', 'variety', 'variety_id', 'variety_name', 'batch', 'batch_code',
+            'big_cartons', 'big_price', 'small_cartons', 'small_price',
+            'line_revenue', 'line_cost_egp', 'note',
         )
         read_only_fields = ('id',)
 
     def validate(self, attrs):
-        # بيع بالماستر فقط أو بالكرتونة فقط أو بالاثنين، بس لازم واحد منهم على الأقل
-        if attrs.get('masters', 0) + attrs.get('cartons', 0) < 1:
+        variety = attrs.pop('variety', None)
+        batch = attrs.get('batch')
+        if variety and batch and variety.pk != batch.variety_id:
+            raise serializers.ValidationError('الدفعة دي مش من الصنف المختار')
+        # بيع بنوع واحد أو الاتنين، بس لازم كرتونة واحدة على الأقل
+        if attrs.get('big_cartons', 0) + attrs.get('small_cartons', 0) < 1:
             raise serializers.ValidationError(
-                'أدخل عدد الماستر أو عدد الكراتين (واحد منهم على الأقل)')
+                'أدخل عدد كراتين 3.5 كجم أو كراتين 1 كجم (واحد منهم على الأقل)')
         return attrs
 
 
@@ -183,10 +215,8 @@ class IssueSerializer(serializers.ModelSerializer):
     items = IssueItemSerializer(many=True)
     customer_name = serializers.CharField(source='customer.name', read_only=True)
     created_by_name = serializers.CharField(source='created_by.display_name', read_only=True)
-    total_masters = serializers.IntegerField(read_only=True)
-    loose_cartons = serializers.IntegerField(read_only=True)
-    total_cartons = serializers.IntegerField(read_only=True)
-    total_weight_kg = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
+    total_big_cartons = serializers.IntegerField(read_only=True)
+    total_small_cartons = serializers.IntegerField(read_only=True)
     total_revenue = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
     profit = serializers.SerializerMethodField()
 
@@ -194,16 +224,16 @@ class IssueSerializer(serializers.ModelSerializer):
         model = Issue
         fields = (
             'id', 'reference', 'date', 'customer', 'customer_name', 'notes', 'items',
-            'total_masters', 'loose_cartons', 'total_cartons', 'total_weight_kg',
-            'total_revenue', 'profit', 'created_by', 'created_by_name',
+            'total_big_cartons', 'total_small_cartons', 'total_revenue', 'profit',
+            'created_by', 'created_by_name',
         )
         read_only_fields = ('id', 'reference', 'created_by')
 
     def get_profit(self, obj):
-        """الربح بالجنيه = الإيراد − التكلفة (بسعر صرف شحنة كل دفعة)"""
+        """الربح بالجنيه = الإيراد − تكلفة المباع (تكلفة التحويل بتتخصم في تقرير الأرباح)"""
         items = list(obj.items.all())
         revenue = sum((i.line_revenue for i in items), Decimal('0'))
-        cost = sum((i.line_cost_egp for i in items), Decimal('0'))
+        cost = sum((i.cost_egp for i in items), Decimal('0'))
         profit = revenue - cost
         return {
             'currency': 'EGP', 'revenue': money(revenue), 'cost': money(cost),
@@ -226,50 +256,12 @@ class IssueSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         if 'items' not in validated_data:
             validated_data['items'] = [
-                {'batch': i.batch, 'masters': i.masters, 'cartons': i.cartons,
-                 'weight_kg': i.weight_kg, 'price_per_master': i.price_per_master,
+                {'batch': i.batch, 'big_cartons': i.big_cartons, 'big_price': i.big_price,
+                 'small_cartons': i.small_cartons, 'small_price': i.small_price,
                  'note': i.note}
                 for i in instance.items.all()
             ]
         return save_issue(self.context['request'].user, validated_data, instance)
-
-# ------------------------------------------------------------ مدفوعات الموردين
-class AllocationSerializer(serializers.ModelSerializer):
-    receipt_reference = serializers.CharField(source='receipt.reference', read_only=True)
-
-    class Meta:
-        model = SupplierPaymentAllocation
-        fields = ('id', 'receipt', 'receipt_reference', 'amount')
-        read_only_fields = ('id',)
-
-
-class SupplierPaymentSerializer(serializers.ModelSerializer):
-    allocations = AllocationSerializer(many=True, required=False)
-    supplier_name = serializers.CharField(source='supplier.name', read_only=True)
-    method_display = serializers.CharField(source='get_method_display', read_only=True)
-    created_by_name = serializers.CharField(source='created_by.display_name', read_only=True)
-    allocated_amount = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
-    unallocated_amount = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
-
-    class Meta:
-        model = SupplierPayment
-        fields = (
-            'id', 'supplier', 'supplier_name', 'date', 'amount', 'method',
-            'method_display', 'notes', 'allocations', 'allocated_amount',
-            'unallocated_amount', 'created_by', 'created_by_name',
-        )
-        read_only_fields = ('id', 'created_by')
-
-    def create(self, validated_data):
-        return save_supplier_payment(self.context['request'].user, validated_data)
-
-    def update(self, instance, validated_data):
-        if 'allocations' not in validated_data:   # تعديل جزئي: نفس التوزيع الحالي
-            validated_data['allocations'] = [
-                {'receipt': a.receipt, 'amount': a.amount}
-                for a in instance.allocations.all()
-            ]
-        return save_supplier_payment(self.context['request'].user, validated_data, instance)
 
 
 # ------------------------------------------------------------ الحركات
@@ -282,14 +274,15 @@ class StockMovementSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = StockMovement
-        # cartons و weight_kg و cost_value بالإشارة: وارد (+) وصادر (−)
+        # الكراتين بالإشارة: زيادة (+) ونقص (−)
         fields = (
             'id', 'reference', 'date', 'movement_type', 'type_display',
             'batch', 'batch_code', 'variety_name', 'supplier_name',
-            'cartons', 'weight_kg', 'cost_value_sar', 'cost_value_egp',
-            'revenue_value', 'user_name',
+            'cartons_big', 'cartons_small', 'cost_value_egp', 'revenue_value',
+            'user_name',
         )
         read_only_fields = fields
+
 
 # ------------------------------------------------------------ تحصيلات العملاء
 class CustomerAllocationSerializer(serializers.ModelSerializer):
@@ -332,16 +325,21 @@ class CustomerPaymentSerializer(serializers.ModelSerializer):
 # ------------------------------------------------------------ الإعدادات
 class AppSettingsSerializer(serializers.ModelSerializer):
     cartons_per_master = serializers.SerializerMethodField()
+    big_carton_kg = serializers.SerializerMethodField()
 
     class Meta:
         model = AppSettings
         fields = (
             'facility_name', 'logo', 'default_unit', 'date_format',
-            'receipt_prefix', 'issue_prefix', 'default_min_stock', 'cartons_per_master',
+            'receipt_prefix', 'issue_prefix', 'default_min_stock',
+            'cartons_per_master', 'big_carton_kg',
         )
 
     def get_cartons_per_master(self, obj):
         return CARTONS_PER_MASTER  # ثابت (للعرض فقط)
+
+    def get_big_carton_kg(self, obj):
+        return str(BIG_CARTON_KG)  # ثابت (للعرض فقط)
 
     def validate(self, attrs):
         inst = self.instance
@@ -349,6 +347,3 @@ class AppSettingsSerializer(serializers.ModelSerializer):
                 'issue_prefix', inst.issue_prefix):
             raise serializers.ValidationError('بادئات الترقيم يجب أن تكون مختلفة')
         return attrs
-
-
-

@@ -8,16 +8,14 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.views import APIView
 
 from accounts.activity import log_activity
-from accounts.permissions import IsAdminOrReadOnly, IsSystemAdmin
 
 from .models import AppSettings
 from .serializers import AppSettingsSerializer
 
 
 class AppSettingsView(generics.RetrieveUpdateAPIView):
-    """GET: أي مستخدم مسجل | PATCH: مدير النظام فقط (بيدعم رفع الشعار multipart)"""
+    """أي مستخدم مسجّل يقرأ ويعدّل (بيدعم رفع الشعار multipart)"""
     serializer_class = AppSettingsSerializer
-    permission_classes = [IsAdminOrReadOnly]
     parser_classes = [JSONParser, MultiPartParser, FormParser]
     http_method_names = ['get', 'patch', 'head', 'options']
 
@@ -30,13 +28,11 @@ class AppSettingsView(generics.RetrieveUpdateAPIView):
 
 
 class BackupExportView(APIView):
-    """نسخة احتياطية JSON من كل بيانات المخزن (لمدير النظام فقط)"""
-    permission_classes = [IsSystemAdmin]
+    """نسخة احتياطية JSON من كل بيانات المخزن"""
 
     def get(self, request):
         buffer = StringIO()
         # dumpdata أمر جاهز في Django بيطلّع بيانات الجداول كـ JSON
-        # (بنستثني المستخدمين عشان كلمات المرور المشفرة متطلعش في ملف)
         call_command('dumpdata', 'inventory', indent=2, stdout=buffer)
         response = HttpResponse(
             buffer.getvalue(), content_type='application/json; charset=utf-8',

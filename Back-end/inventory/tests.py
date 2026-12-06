@@ -6,8 +6,10 @@ from rest_framework.test import APITestCase
 from accounts.models import User
 
 from .models import (
-    Batch, Customer, DateVariety, Issue, ReceiptItem, StockMovement, Supplier,
+    Batch, Conversion, Customer, DateVariety, Issue, ReceiptItem, StockMovement, Supplier,
 )
+
+T = StockMovement.MovementType
 
 
 def D(value):
@@ -15,25 +17,28 @@ def D(value):
 
 
 class InventoryBaseTest(APITestCase):
+    """
+    المثال الأساسي: شحنة 20 ماستر ← 80 كرتونة (3.5 كجم) ← 280 كجم
+    بسعر كلي 250 ريال وسعر صرف 15 ← 3750 جنيه ← تكلفة الكرتونة 46.875
+    """
 
     def setUp(self):
         self.today = timezone.localdate()
-        self.admin = User.objects.create_user(
-            'admin1', password='Pass#12345x', role=User.Role.ADMIN)
-        self.manager = User.objects.create_user(
-            'manager1', password='Pass#12345x', role=User.Role.WAREHOUSE_MANAGER)
+        # مستخدمين بصلاحيات متساوية (مدير المخزن وشريكه)
+        self.user = User.objects.create_user('user1', password='Pass#12345x')
+        self.partner = User.objects.create_user('user2', password='Pass#12345x')
         self.supplier = Supplier.objects.create(
             name='مورد تجربة', contact_person='مسؤول', phone='0500000000')
         self.customer = Customer.objects.create(name='تاجر تجربة')
         self.variety = DateVariety.objects.create(name_ar='سكري ملكي فاخر', code='SKRF')
-        self.client.force_authenticate(self.admin)
+        self.client.force_authenticate(self.user)
 
     # ---------- دوال مساعدة ----------
-    def post_receipt(self, masters=40, weight='1400', price='500', rate='13'):
+    def post_receipt(self, masters=20, price='250', rate='15', variety=None):
         return self.client.post('/api/receipts/', {
             'date': str(self.today), 'supplier': self.supplier.id, 'exchange_rate': rate,
-            'items': [{'variety': self.variety.id, 'masters': masters,
-                       'weight_kg': weight, 'price_per_master': price}],
+            'items': [{'variety': (variety or self.variety).id, 'masters': masters,
+                       'total_price_sar': price}],
         }, format='json')
 
     def make_batch(self, **kwargs):
@@ -41,82 +46,107 @@ class InventoryBaseTest(APITestCase):
         self.assertEqual(r.status_code, 201, r.data)
         return ReceiptItem.objects.get(receipt_id=r.data['id']).batch
 
-    def issue_payload(self, batch, masters=0, cartons=0, weight='350', price='8450'):
+    def post_conversion(self, batch, big=10, cost='0', **extra):
+        return self.client.post('/api/conversions/', {
+            'date': str(self.today), 'batch': batch.id, 'big_cartons': big,
+            'conversion_cost_egp': cost, **extra,
+        }, format='json')
+
+    def issue_payload(self, batch, big=0, small=0, big_price='150', small_price='90'):
         return {
             'date': str(self.today), 'customer': self.customer.id,
-            'items': [{'batch': batch.id, 'masters': masters, 'cartons': cartons,
-                       'weight_kg': weight, 'price_per_master': price}],
+            'items': [{'batch': batch.id, 'big_cartons': big, 'big_price': big_price,
+                       'small_cartons': small, 'small_price': small_price}],
         }
 
     def post_issue(self, batch, **kwargs):
         return self.client.post('/api/issues/', self.issue_payload(batch, **kwargs), format='json')
+
+    def stock(self, batch):
+        s = batch.current_stock()
+        return s['cartons_big'], s['cartons_small']
 
 
 class ReceiptTests(InventoryBaseTest):
 
     def test_receipt_updates_stock_immediately(self):
         r = self.client.post('/api/receipts/', {
-            'date': str(self.today), 'supplier': self.supplier.id, 'exchange_rate': '13',
-            'created_by': self.manager.id,   # لازم يتجاهل: بيتسجل باسم المستخدم الحالي
-            'items': [{'variety': self.variety.id, 'masters': 40,
-                       'weight_kg': '1400', 'price_per_master': '500'}],
+            'date': str(self.today), 'supplier': self.supplier.id, 'exchange_rate': '15',
+            'created_by': self.partner.id,   # لازم يتجاهل: بيتسجل باسم المستخدم الحالي
+            'items': [{'variety': self.variety.id, 'masters': 20, 'total_price_sar': '250'}],
         }, format='json')
         self.assertEqual(r.status_code, 201, r.data)
         self.assertEqual(r.data['reference'], f'REC-{self.today.year}-0001')
-        self.assertEqual(r.data['created_by'], self.admin.id)
-        self.assertEqual(r.data['total_masters'], 40)
-        self.assertEqual(r.data['total_cartons'], 160)               # 40 × 4
-        self.assertEqual(D(r.data['total_cost_sar']), D(20000))      # 40 × 500
-        self.assertEqual(D(r.data['total_cost_egp']), D(260000))     # × 13
+        self.assertEqual(r.data['created_by'], self.user.id)
+        self.assertEqual(r.data['total_masters'], 20)
+        self.assertEqual(r.data['total_cartons'], 80)                   # 20 × 4
+        self.assertEqual(D(r.data['total_weight_kg']), D(280))          # 80 × 3.5
+        self.assertEqual(D(r.data['total_cost_sar']), D(250))
+        self.assertEqual(D(r.data['total_cost_egp']), D(3750))          # 250 × 15
 
         batch = ReceiptItem.objects.get(receipt_id=r.data['id']).batch
-        stock = batch.current_stock()
-        self.assertEqual((stock['cartons'], stock['masters']), (160, 40))
-        self.assertEqual(stock['weight_kg'], D(1400))
+        self.assertEqual(self.stock(batch), (80, 0))
         move = StockMovement.objects.get()
-        self.assertEqual(move.cost_value_egp, D(260000))
+        self.assertEqual((move.cartons_big, move.cartons_small), (80, 0))
+        self.assertEqual(move.cost_value_egp, D(3750))
+        self.assertEqual(batch.big_unit_cost_egp, D('46.875'))
+
+    def test_weight_is_calculated_not_entered(self):
+        r = self.client.post('/api/receipts/', {
+            'date': str(self.today), 'supplier': self.supplier.id, 'exchange_rate': '15',
+            'items': [{'variety': self.variety.id, 'masters': 20,
+                       'total_price_sar': '250', 'weight_kg': '999'}],
+        }, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(D(r.data['items'][0]['weight_kg']), D(280))    # الـ 999 اتتجاهل
 
     def test_exchange_rate_is_required(self):
         r = self.client.post('/api/receipts/', {
             'date': str(self.today), 'supplier': self.supplier.id,
-            'items': [{'variety': self.variety.id, 'masters': 4,
-                       'weight_kg': '140', 'price_per_master': '500'}],
+            'items': [{'variety': self.variety.id, 'masters': 4, 'total_price_sar': '50'}],
         }, format='json')
         self.assertEqual(r.status_code, 400)
 
-    def test_manager_can_create_but_not_edit_or_delete(self):
-        self.client.force_authenticate(self.manager)
+    def test_both_users_can_edit_and_delete(self):
+        self.client.force_authenticate(self.partner)
         r = self.post_receipt()
         self.assertEqual(r.status_code, 201, r.data)
         url = f'/api/receipts/{r.data["id"]}/'
-        self.assertEqual(self.client.patch(url, {'notes': 'x'}, format='json').status_code, 403)
-        self.assertEqual(self.client.delete(url).status_code, 403)
+        self.assertEqual(self.client.patch(url, {'notes': 'x'}, format='json').status_code, 200)
+        self.assertEqual(self.client.delete(url).status_code, 204)
 
-    def test_admin_edit_rebuilds_stock(self):
+    def test_edit_rebuilds_stock(self):
         r = self.post_receipt()
         url = f'/api/receipts/{r.data["id"]}/'
-        edit = self.client.patch(url, {'exchange_rate': '14'}, format='json')
+        edit = self.client.patch(url, {'exchange_rate': '16'}, format='json')
         self.assertEqual(edit.status_code, 200, edit.data)
-        self.assertEqual(D(edit.data['total_cost_egp']), D(280000))   # 20000 × 14
-        self.assertEqual(StockMovement.objects.count(), 1)            # مفيش حركات مكررة
-        self.assertEqual(StockMovement.objects.get().cost_value_egp, D(280000))
+        self.assertEqual(D(edit.data['total_cost_egp']), D(4000))        # 250 × 16
+        self.assertEqual(StockMovement.objects.count(), 1)               # مفيش حركات مكررة
+        self.assertEqual(StockMovement.objects.get().cost_value_egp, D(4000))
 
         more = self.client.patch(url, {'items': [{
-            'variety': self.variety.id, 'masters': 50,
-            'weight_kg': '1750', 'price_per_master': '500'}]}, format='json')
+            'variety': self.variety.id, 'masters': 30, 'total_price_sar': '375'}]}, format='json')
         self.assertEqual(more.status_code, 200, more.data)
-        self.assertEqual(Batch.objects.get().current_stock()['cartons'], 200)
+        self.assertEqual(self.stock(Batch.objects.get()), (120, 0))
 
     def test_cannot_edit_or_delete_after_sale(self):
         batch = self.make_batch()
         receipt_id = ReceiptItem.objects.get(batch=batch).receipt_id
-        self.assertEqual(self.post_issue(batch, masters=1, weight='35').status_code, 201)
+        self.assertEqual(self.post_issue(batch, big=1).status_code, 201)
         url = f'/api/receipts/{receipt_id}/'
         self.assertEqual(self.client.patch(url, {'notes': 'x'}, format='json').status_code, 400)
         self.assertEqual(self.client.delete(url).status_code, 400)
-        self.assertEqual(batch.current_stock()['cartons'], 156)   # المخزن ما اتغيرش
+        self.assertEqual(self.stock(batch), (79, 0))                     # المخزن ما اتغيرش
 
-    def test_admin_can_delete_unsold_receipt(self):
+    def test_cannot_edit_or_delete_after_conversion(self):
+        batch = self.make_batch()
+        receipt_id = ReceiptItem.objects.get(batch=batch).receipt_id
+        self.assertEqual(self.post_conversion(batch, big=2).status_code, 201)
+        url = f'/api/receipts/{receipt_id}/'
+        self.assertEqual(self.client.patch(url, {'notes': 'x'}, format='json').status_code, 400)
+        self.assertEqual(self.client.delete(url).status_code, 400)
+
+    def test_can_delete_unsold_receipt(self):
         r = self.post_receipt()
         self.assertEqual(self.client.delete(f'/api/receipts/{r.data["id"]}/').status_code, 204)
         self.assertEqual(Batch.objects.count(), 0)
@@ -126,7 +156,7 @@ class ReceiptTests(InventoryBaseTest):
         first = self.post_receipt()
         second = self.post_receipt()
         edit = self.client.patch(
-            f'/api/receipts/{first.data["id"]}/', {'exchange_rate': '14'}, format='json')
+            f'/api/receipts/{first.data["id"]}/', {'exchange_rate': '16'}, format='json')
         self.assertEqual(edit.status_code, 200, edit.data)
         self.assertEqual(self.client.delete(f'/api/receipts/{second.data["id"]}/').status_code, 204)
         third = self.post_receipt()
@@ -135,117 +165,193 @@ class ReceiptTests(InventoryBaseTest):
         self.assertEqual(len(codes), len(set(codes)))   # مفيش رمز دفعة متكرر
 
 
+class ConversionTests(InventoryBaseTest):
+
+    def test_conversion_moves_stock(self):
+        batch = self.make_batch()
+        r = self.post_conversion(batch, big=10, cost='200')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data['reference'], f'CNV-{self.today.year}-0001')
+        self.assertEqual(r.data['small_cartons'], 35)                    # 10 × 3.5
+        self.assertEqual(r.data['variety_id'], self.variety.id)
+        self.assertEqual(self.stock(batch), (70, 35))
+        move = StockMovement.objects.get(movement_type=T.CONVERSION)
+        self.assertEqual((move.cartons_big, move.cartons_small), (-10, 35))
+
+    def test_small_cartons_are_rounded_down(self):
+        batch = self.make_batch()
+        r = self.post_conversion(batch, big=3)
+        self.assertEqual(r.data['small_cartons'], 10)                    # 10.5 ← 10
+        self.assertEqual(self.stock(batch), (77, 10))
+
+    def test_small_cartons_cannot_be_entered(self):
+        batch = self.make_batch()
+        r = self.post_conversion(batch, big=10, small_cartons=999)
+        self.assertEqual(r.data['small_cartons'], 35)
+
+    def test_cannot_convert_more_than_available(self):
+        batch = self.make_batch()
+        self.assertEqual(self.post_conversion(batch, big=81).status_code, 400)
+        self.assertEqual(Conversion.objects.count(), 0)
+        self.assertEqual(self.stock(batch), (80, 0))
+
+    def test_variety_must_match_batch(self):
+        batch = self.make_batch()
+        other = DateVariety.objects.create(name_ar='صنف تاني', code='OTH')
+        r = self.post_conversion(batch, big=5, variety=other.id)
+        self.assertEqual(r.status_code, 400)
+        ok = self.post_conversion(batch, big=5, variety=self.variety.id)
+        self.assertEqual(ok.status_code, 201, ok.data)
+
+    def test_both_users_can_edit_and_delete(self):
+        batch = self.make_batch()
+        self.client.force_authenticate(self.partner)
+        r = self.post_conversion(batch, big=2)
+        self.assertEqual(r.status_code, 201, r.data)
+        url = f'/api/conversions/{r.data["id"]}/'
+        self.assertEqual(self.client.patch(url, {'notes': 'x'}, format='json').status_code, 200)
+        self.assertEqual(self.client.delete(url).status_code, 204)
+
+    def test_edit_and_delete(self):
+        batch = self.make_batch()
+        r = self.post_conversion(batch, big=10)
+        url = f'/api/conversions/{r.data["id"]}/'
+        edit = self.client.patch(url, {'big_cartons': 5}, format='json')
+        self.assertEqual(edit.status_code, 200, edit.data)
+        self.assertEqual(edit.data['small_cartons'], 17)                 # 17.5 ← 17
+        self.assertEqual(self.stock(batch), (75, 17))
+        self.assertEqual(StockMovement.objects.filter(movement_type=T.CONVERSION).count(), 1)
+        self.assertEqual(self.client.delete(url).status_code, 204)
+        self.assertEqual(self.stock(batch), (80, 0))
+
+    def test_cannot_delete_after_small_cartons_sold(self):
+        batch = self.make_batch()
+        r = self.post_conversion(batch, big=10)                          # 35 كرتونة 1 كجم
+        self.assertEqual(self.post_issue(batch, small=30).status_code, 201)
+        url = f'/api/conversions/{r.data["id"]}/'
+        self.assertEqual(self.client.delete(url).status_code, 400)
+        self.assertEqual(self.stock(batch), (70, 5))                     # المخزن ما اتغيرش
+
+
 class IssueTests(InventoryBaseTest):
 
-    def test_profit_and_stock(self):
-        """40 ماستر بـ 500 ريال وسعر صرف 13 ← تكلفة الكرتونة 1625 جنيه"""
+    def test_client_example_revenue_profit_and_stock(self):
+        """10 كراتين (3.5) × 150 + 20 كرتونة (1 كجم) × 90 = 3300 جنيه"""
         batch = self.make_batch()
-        r = self.post_issue(batch, masters=10, weight='350')
+        self.assertEqual(self.post_conversion(batch, big=10).status_code, 201)   # 35 صغيرة
+        r = self.post_issue(batch, big=10, small=20)
         self.assertEqual(r.status_code, 201, r.data)
-        self.assertEqual(r.data['total_cartons'], 40)
+        self.assertEqual((r.data['total_big_cartons'], r.data['total_small_cartons']), (10, 20))
+        self.assertEqual(D(r.data['total_revenue']), D(3300))
         p = r.data['profit']
-        self.assertEqual(D(p['revenue']), D(84500))    # 10 × 8450
-        self.assertEqual(D(p['cost']), D(65000))       # 40 × 1625
-        self.assertEqual(D(p['profit']), D(19500))
-        self.assertEqual(D(p['percent']), D(30))
-        stock = batch.current_stock()
-        self.assertEqual((stock['cartons'], stock['masters'], stock['loose_cartons']), (120, 30, 0))
-        self.assertEqual(stock['weight_kg'], D(1050))
+        # التكلفة = 10 × 46.875 + 20 × (468.75 ÷ 35) = 736.61
+        self.assertEqual(D(p['revenue']), D(3300))
+        self.assertEqual(D(p['cost']), D('736.61'))
+        self.assertEqual(D(p['profit']), D('2563.39'))
+        self.assertEqual(self.stock(batch), (60, 15))
         move = StockMovement.objects.get(reference=r.data['reference'])
-        self.assertEqual(move.cartons, -40)
-        self.assertEqual(move.revenue_value, D(84500))
-        self.assertEqual(move.cost_value_egp, D(-65000))
+        self.assertEqual((move.cartons_big, move.cartons_small), (-10, -20))
+        self.assertEqual(move.revenue_value, D(3300))
 
-    def test_cartons_only(self):
+    def test_big_cartons_only(self):
         batch = self.make_batch()
-        r = self.post_issue(batch, masters=0, cartons=3, weight='10.5')
+        r = self.post_issue(batch, big=10)
         self.assertEqual(r.status_code, 201, r.data)
-        self.assertEqual(r.data['total_cartons'], 3)
-        self.assertEqual(D(r.data['total_revenue']), D('6337.50'))    # 3 ÷ 4 × 8450
-        self.assertEqual(D(r.data['profit']['percent']), D(30))
-        stock = batch.current_stock()
-        self.assertEqual((stock['cartons'], stock['masters'], stock['loose_cartons']), (157, 39, 1))
+        p = r.data['profit']
+        self.assertEqual(D(p['revenue']), D(1500))
+        self.assertEqual(D(p['cost']), D('468.75'))                      # 10 × 46.875
+        self.assertEqual(D(p['profit']), D('1031.25'))
+        self.assertEqual(D(p['percent']), D(220))
+        self.assertEqual(self.stock(batch), (70, 0))
 
-    def test_masters_and_cartons_together(self):
+    def test_cannot_sell_small_cartons_without_conversion(self):
         batch = self.make_batch()
-        r = self.post_issue(batch, masters=2, cartons=3, weight='80')
-        self.assertEqual(r.status_code, 201, r.data)
-        self.assertEqual(r.data['total_cartons'], 11)                 # (2 × 4) + 3
-        self.assertEqual(D(r.data['total_revenue']), D('23237.50'))
-        self.assertEqual(batch.current_stock()['cartons'], 149)
+        self.assertEqual(self.post_issue(batch, small=5).status_code, 400)
+        self.assertEqual(Issue.objects.count(), 0)
 
     def test_requires_some_quantity(self):
         batch = self.make_batch()
-        self.assertEqual(self.post_issue(batch, masters=0, cartons=0).status_code, 400)
+        self.assertEqual(self.post_issue(batch, big=0, small=0).status_code, 400)
 
     def test_cannot_sell_more_than_available(self):
-        batch = self.make_batch()   # 160 كرتونة، 1400 كجم
-        self.assertEqual(self.post_issue(batch, masters=41, weight='1400').status_code, 400)
-        self.assertEqual(self.post_issue(batch, cartons=161, weight='10').status_code, 400)
-        self.assertEqual(self.post_issue(batch, masters=10, weight='5000').status_code, 400)
-        self.assertEqual(Issue.objects.count(), 0)                    # مفيش حاجة اتحفظت
-        self.assertEqual(batch.current_stock()['cartons'], 160)
+        batch = self.make_batch()
+        self.assertEqual(self.post_issue(batch, big=81).status_code, 400)
+        self.assertEqual(Issue.objects.count(), 0)                       # مفيش حاجة اتحفظت
+        self.assertEqual(self.stock(batch), (80, 0))
+
+    def test_variety_must_match_batch(self):
+        batch = self.make_batch()
+        other = DateVariety.objects.create(name_ar='صنف تاني', code='OTH')
+        payload = self.issue_payload(batch, big=1)
+        payload['items'][0]['variety'] = other.id
+        self.assertEqual(self.client.post('/api/issues/', payload, format='json').status_code, 400)
 
     def test_inactive_customer_rejected(self):
         batch = self.make_batch()
         Customer.objects.filter(pk=self.customer.pk).update(is_active=False)
-        self.assertEqual(self.post_issue(batch, masters=1, weight='35').status_code, 400)
+        self.assertEqual(self.post_issue(batch, big=1).status_code, 400)
 
-    def test_manager_can_create_but_not_edit_or_delete(self):
+    def test_both_users_can_edit_and_delete(self):
         batch = self.make_batch()
-        self.client.force_authenticate(self.manager)
-        r = self.post_issue(batch, masters=1, weight='35')
+        self.client.force_authenticate(self.partner)
+        r = self.post_issue(batch, big=1)
         self.assertEqual(r.status_code, 201, r.data)
         url = f'/api/issues/{r.data["id"]}/'
-        self.assertEqual(self.client.patch(url, {'notes': 'x'}, format='json').status_code, 403)
-        self.assertEqual(self.client.delete(url).status_code, 403)
+        self.assertEqual(self.client.patch(url, {'notes': 'x'}, format='json').status_code, 200)
+        self.assertEqual(self.client.delete(url).status_code, 204)
 
-    def test_admin_edit_and_delete_restock(self):
+    def test_edit_and_delete_restock(self):
         batch = self.make_batch()
-        r = self.post_issue(batch, masters=10, weight='350')
+        r = self.post_issue(batch, big=10)
         url = f'/api/issues/{r.data["id"]}/'
         edit = self.client.patch(url, {'items': [{
-            'batch': batch.id, 'masters': 5, 'cartons': 0,
-            'weight_kg': '175', 'price_per_master': '8450'}]}, format='json')
+            'batch': batch.id, 'big_cartons': 5, 'big_price': '150',
+            'small_cartons': 0, 'small_price': '90'}]}, format='json')
         self.assertEqual(edit.status_code, 200, edit.data)
-        self.assertEqual(batch.current_stock()['cartons'], 140)       # 160 − 20
+        self.assertEqual(self.stock(batch), (75, 0))
         self.assertEqual(StockMovement.objects.filter(reference=r.data['reference']).count(), 1)
         self.assertEqual(self.client.delete(url).status_code, 204)
-        self.assertEqual(batch.current_stock()['cartons'], 160)       # رجعت كلها
+        self.assertEqual(self.stock(batch), (80, 0))                     # رجعت كلها
 
     def test_empty_batch_is_not_available(self):
         batch = self.make_batch()
-        self.post_issue(batch, masters=40, weight='1400')
+        self.post_issue(batch, big=80)
         self.assertEqual(self.client.get('/api/batches/?available=true').data['count'], 0)
         every = self.client.get('/api/batches/')
         self.assertEqual(every.data['count'], 1)
-        self.assertEqual(every.data['results'][0]['balance_cartons'], 0)
+        self.assertEqual(every.data['results'][0]['balance_big'], 0)
 
-    def test_batch_list_shows_masters_and_cartons(self):
+    def test_batch_list_shows_both_balances(self):
         batch = self.make_batch()
-        self.post_issue(batch, cartons=3, weight='10.5')
+        self.post_conversion(batch, big=10)
+        self.post_issue(batch, big=10, small=20)
         row = self.client.get('/api/batches/').data['results'][0]
-        self.assertEqual(row['balance_cartons'], 157)
-        self.assertEqual((row['balance_masters'], row['balance_loose_cartons']), (39, 1))
-        self.assertEqual(D(row['stock_value_egp']), D(157 * 1625))
+        self.assertEqual((row['balance_big'], row['balance_small']), (60, 15))
+        self.assertEqual((row['received_big'], row['converted_big'], row['converted_small']),
+                         (80, 10, 35))
+        self.assertEqual((row['issued_big'], row['issued_small']), (10, 20))
 
 
 class GeneralTests(InventoryBaseTest):
 
-    def test_permissions(self):
-        self.client.force_authenticate(self.manager)
+    def test_login_required_for_everything(self):
+        self.client.force_authenticate(None)
+        for url in ['/api/varieties/', '/api/receipts/', '/api/issues/', '/api/conversions/',
+                    '/api/batches/', '/api/customers/', '/api/dashboard/', '/api/reports/']:
+            self.assertEqual(self.client.get(url).status_code, 401, url)
+
+    def test_any_user_can_manage_varieties_and_settings(self):
+        self.client.force_authenticate(self.partner)
         new = {'name_ar': 'صنف جديد', 'code': 'TST'}
-        self.assertEqual(self.client.post('/api/varieties/', new, format='json').status_code, 403)
-        self.assertEqual(
-            self.client.patch('/api/settings/', {'facility_name': 'س'}, format='json').status_code, 403)
-        self.assertEqual(self.client.get('/api/customers/').status_code, 200)
-        r = self.client.post('/api/customers/', {'name': 'عميل جديد'}, format='json')
+        r = self.client.post('/api/varieties/', new, format='json')
         self.assertEqual(r.status_code, 201, r.data)
+        s = self.client.patch('/api/settings/', {'facility_name': 'مخزن'}, format='json')
+        self.assertEqual(s.status_code, 200, s.data)
 
     def test_new_variety_gets_default_min_stock(self):
         r = self.client.post('/api/varieties/', {'name_ar': 'صنف', 'code': 'TST'}, format='json')
         self.assertEqual(r.status_code, 201, r.data)
-        self.assertEqual(r.data['min_stock'], 200)    # الحد الأدنى 200 كرتونة
+        self.assertEqual(r.data['min_stock'], 200)    # الحد الأدنى 200 كرتونة (3.5 كجم)
 
     def test_page_size(self):
         for i in range(12):
@@ -255,7 +361,4 @@ class GeneralTests(InventoryBaseTest):
         self.assertEqual(len(default.data['results']), 10)
         everything = self.client.get('/api/varieties/?page_size=100')
         self.assertEqual(len(everything.data['results']), 13)
-
-
-
-
+        

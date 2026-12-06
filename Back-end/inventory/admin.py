@@ -1,9 +1,9 @@
 from django.contrib import admin
 
 from .models import (
-    AppSettings, Batch, Customer, DateVariety, Issue, IssueItem,
-    Receipt, ReceiptItem, StockMovement, Supplier, SupplierPayment,
-    SupplierPaymentAllocation, CustomerPayment, CustomerPaymentAllocation, 
+    AppSettings, Batch, Conversion, Customer, CustomerPayment,
+    CustomerPaymentAllocation, DateVariety, Issue, IssueItem, Receipt,
+    ReceiptItem, StockMovement, Supplier,
 )
 
 
@@ -63,18 +63,27 @@ class IssueAdmin(ReadOnlyAdmin):
     inlines = [IssueItemInline]
 
 
+@admin.register(Conversion)
+class ConversionAdmin(ReadOnlyAdmin):
+    list_display = (
+        'reference', 'date', 'batch', 'big_cartons', 'small_cartons',
+        'conversion_cost_egp', 'created_by',
+    )
+
+
 @admin.register(Batch)
 class BatchAdmin(ReadOnlyAdmin):
     list_display = (
-        'code', 'variety', 'supplier', 'cost_per_master',
-        'exchange_rate', 'initial_masters', 'initial_weight_kg',
+        'code', 'variety', 'supplier', 'total_cost_sar', 'exchange_rate', 'initial_masters',
     )
     list_filter = ('variety', 'supplier')
 
 
 @admin.register(StockMovement)
 class StockMovementAdmin(ReadOnlyAdmin):
-    list_display = ('reference', 'movement_type', 'batch', 'cartons', 'weight_kg', 'date')
+    list_display = (
+        'reference', 'movement_type', 'batch', 'cartons_big', 'cartons_small', 'date',
+    )
     list_filter = ('movement_type',)
 
 
@@ -82,15 +91,6 @@ class StockMovementAdmin(ReadOnlyAdmin):
 class AppSettingsAdmin(admin.ModelAdmin):
     list_display = ('facility_name', 'default_unit', 'default_min_stock')
 
-class SupplierPaymentAllocationInline(admin.TabularInline):
-    model = SupplierPaymentAllocation
-    extra = 0
-
-
-@admin.register(SupplierPayment)
-class SupplierPaymentAdmin(ReadOnlyAdmin):
-    list_display = ('supplier', 'date', 'amount', 'method', 'created_by')
-    inlines = [SupplierPaymentAllocationInline]
 
 class CustomerPaymentAllocationInline(admin.TabularInline):
     model = CustomerPaymentAllocation
@@ -101,4 +101,3 @@ class CustomerPaymentAllocationInline(admin.TabularInline):
 class CustomerPaymentAdmin(ReadOnlyAdmin):
     list_display = ('customer', 'date', 'amount', 'method', 'created_by')
     inlines = [CustomerPaymentAllocationInline]
-

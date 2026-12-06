@@ -1,14 +1,13 @@
 from datetime import timedelta
 from decimal import Decimal
 
-from django.db.models import DecimalField, IntegerField, Sum, Value
+from django.db.models import IntegerField, Q, Sum, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .constants import CARTONS_PER_MASTER
-from .models import Batch, Customer, DateVariety, StockMovement, Supplier
+from .models import Batch, Conversion, Customer, DateVariety, StockMovement, Supplier
 from .money import money, percent
 from .serializers import StockMovementSerializer
 
@@ -17,17 +16,12 @@ ZERO = Decimal('0')
 
 
 def sums(queryset, negate=False):
-    """مجموع الكراتين والوزن (negate للصادر لأنه مخزن بالسالب)، والماستر بيتحسب من الكراتين"""
-    agg = queryset.aggregate(c=Sum('cartons'), kg=Sum('weight_kg'))
-    cartons, kg = agg['c'] or 0, agg['kg'] or ZERO
+    """مجموع كراتين 3.5 كجم وكراتين 1 كجم (negate للصادر لأنه مخزن بالسالب)"""
+    agg = queryset.aggregate(big=Sum('cartons_big'), small=Sum('cartons_small'))
+    big, small = agg['big'] or 0, agg['small'] or 0
     if negate:
-        cartons, kg = -cartons, -kg
-    return {
-        'cartons': cartons,
-        'masters': cartons // CARTONS_PER_MASTER,
-        'loose_cartons': cartons % CARTONS_PER_MASTER,
-        'weight_kg': kg,
-    }
+        big, small = -big, -small
+    return {'big_cartons': big, 'small_cartons': small}
 
 
 class DashboardView(APIView):
@@ -46,62 +40,65 @@ class DashboardView(APIView):
         in_period = all_moves.filter(date__gte=start, date__lte=today)
         receipts_p = in_period.filter(movement_type=T.RECEIPT)
         issues_p = in_period.filter(movement_type=T.ISSUE)
+        conversions_p = Conversion.objects.filter(date__gte=start, date__lte=today)
 
-        # ---- الأرباح (بالجنيه): الإيراد − تكلفة المباع (بسعر صرف شحنة كل دفعة)
+        # ---- الأرباح (بالجنيه): الإيراد − تكلفة المباع − تكلفة التحويل
         revenue = issues_p.aggregate(t=Sum('revenue_value'))['t'] or ZERO
         cost = -(issues_p.aggregate(t=Sum('cost_value_egp'))['t'] or ZERO)
-        net = revenue - cost
-        purchases = receipts_p.aggregate(sar=Sum('cost_value_sar'), egp=Sum('cost_value_egp'))
-        stock_value = all_moves.aggregate(sar=Sum('cost_value_sar'), egp=Sum('cost_value_egp'))
+        conv = conversions_p.aggregate(
+            big=Sum('big_cartons'), small=Sum('small_cartons'), cost=Sum('conversion_cost_egp'))
+        conversion_cost = conv['cost'] or ZERO
+        total_cost = cost + conversion_cost
+        net = revenue - total_cost
+        purchases_egp = receipts_p.aggregate(t=Sum('cost_value_egp'))['t'] or ZERO
+        stock_value_egp = all_moves.aggregate(t=Sum('cost_value_egp'))['t'] or ZERO
 
-        # ---- الأصناف: الرصيد بالكراتين مقارنة بالحد الأدنى (للدونات والإنذار)
+        # ---- الأصناف: الرصيد بالكراتين مقارنة بالحد الأدنى (كراتين 3.5 كجم)
         varieties = (
             DateVariety.objects.filter(status=DateVariety.Status.ACTIVE)
             .annotate(
-                balance_cartons=Coalesce(
-                    Sum('batches__movements__cartons'), Value(0), output_field=IntegerField()),
-                balance_kg=Coalesce(
-                    Sum('batches__movements__weight_kg'), Value(ZERO),
-                    output_field=DecimalField(max_digits=18, decimal_places=2)),
+                balance_big=Coalesce(
+                    Sum('batches__movements__cartons_big'), Value(0), output_field=IntegerField()),
+                balance_small=Coalesce(
+                    Sum('batches__movements__cartons_small'), Value(0), output_field=IntegerField()),
             )
             .order_by('name_ar')
         )
         stock_by_variety, low_stock = [], []
         for v in varieties:
-            masters, loose = divmod(v.balance_cartons, CARTONS_PER_MASTER)
-            if v.balance_cartons > 0:
+            if v.balance_big > 0 or v.balance_small > 0:
                 stock_by_variety.append({
                     'variety': v.id, 'name': v.name_ar, 'code': v.code,
-                    'cartons': v.balance_cartons, 'masters': masters,
-                    'loose_cartons': loose, 'weight_kg': v.balance_kg,
+                    'big_cartons': v.balance_big, 'small_cartons': v.balance_small,
                     'min_stock': v.min_stock,
                 })
-            # الإنذار: الرصيد وصل للحد الأدنى أو نزل عنه
-            if v.min_stock and v.balance_cartons <= v.min_stock:
+            # الإنذار: رصيد كراتين 3.5 كجم وصل للحد الأدنى أو نزل عنه
+            if v.min_stock and v.balance_big <= v.min_stock:
                 low_stock.append({
                     'id': v.id, 'name': v.name_ar, 'code': v.code,
-                    'balance_cartons': v.balance_cartons, 'min_stock': v.min_stock,
-                    'shortage': max(v.min_stock - v.balance_cartons, 0),
+                    'balance_big': v.balance_big, 'min_stock': v.min_stock,
+                    'shortage': max(v.min_stock - v.balance_big, 0),
                 })
-        stock_by_variety.sort(key=lambda x: -x['cartons'])
+        stock_by_variety.sort(key=lambda x: -(x['big_cartons'] + x['small_cartons']))
 
-        # ---- الرسم البياني: الوارد مقابل الصادر يوم بيوم (بالكراتين)
+        # ---- الرسم البياني: الحركة يوم بيوم
         rows = (
             in_period.values('date', 'movement_type')
-            .annotate(c=Sum('cartons'), kg=Sum('weight_kg')).order_by()
+            .annotate(big=Sum('cartons_big'), small=Sum('cartons_small')).order_by()
         )
+        empty = {'received_big': 0, 'issued_big': 0, 'issued_small': 0,
+                 'converted_big': 0, 'converted_small': 0}
         by_day = {}
         for r in rows:
-            d = by_day.setdefault(r['date'], {
-                'received_cartons': 0, 'received_kg': ZERO,
-                'issued_cartons': 0, 'issued_kg': ZERO})
+            d = by_day.setdefault(r['date'], dict(empty))
             if r['movement_type'] == T.RECEIPT:
-                d['received_cartons'] += r['c']
-                d['received_kg'] += r['kg']
+                d['received_big'] += r['big']
+            elif r['movement_type'] == T.ISSUE:
+                d['issued_big'] += -r['big']
+                d['issued_small'] += -r['small']
             else:
-                d['issued_cartons'] += -r['c']
-                d['issued_kg'] += -r['kg']
-        empty = {'received_cartons': 0, 'received_kg': ZERO, 'issued_cartons': 0, 'issued_kg': ZERO}
+                d['converted_big'] += -r['big']
+                d['converted_small'] += r['small']
         chart = []
         for i in range(days):
             day = start + timedelta(days=i)
@@ -116,29 +113,27 @@ class DashboardView(APIView):
                 'current_stock': sums(all_moves),
                 'received': sums(receipts_p),
                 'issued': sums(issues_p, negate=True),
+                'converted': {'big_cartons': conv['big'] or 0, 'small_cartons': conv['small'] or 0},
             },
-            'stock_value': {
-                'sar': money(stock_value['sar'] or ZERO),
-                'egp': money(stock_value['egp'] or ZERO),
-            },
-            'purchases': {
-                'sar': money(purchases['sar'] or ZERO),
-                'egp': money(purchases['egp'] or ZERO),
-            },
+            'stock_value': {'egp': money(stock_value_egp)},
+            'purchases': {'egp': money(purchases_egp)},
             'profit': {
                 'currency': 'EGP',
                 'revenue': money(revenue),
                 'cost_of_sold': money(cost),
+                'conversion_cost': money(conversion_cost),
                 'net_profit': money(net),
-                'profit_percent': percent(net, cost),
+                'profit_percent': percent(net, total_cost),
             },
             'counts': {
                 'varieties': varieties.count(),
                 'suppliers': Supplier.objects.filter(is_active=True).count(),
                 'customers': Customer.objects.filter(is_active=True).count(),
                 'batches_in_stock': (
-                    Batch.objects.annotate(bal=Sum('movements__cartons'))
-                    .filter(bal__gt=0).count()
+                    Batch.objects
+                    .annotate(big=Sum('movements__cartons_big'),
+                              small=Sum('movements__cartons_small'))
+                    .filter(Q(big__gt=0) | Q(small__gt=0)).count()
                 ),
             },
             'stock_by_variety': stock_by_variety,
@@ -146,8 +141,3 @@ class DashboardView(APIView):
             'low_stock': low_stock,
             'recent_movements': StockMovementSerializer(recent, many=True).data,
         })
-
-
-
-
-    

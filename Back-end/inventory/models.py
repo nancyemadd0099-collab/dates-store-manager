@@ -5,7 +5,11 @@ from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models, transaction
 from django.db.models import Sum
 
-from .constants import CARTONS_PER_MASTER
+from .constants import (
+    BIG_CARTON_KG, CARTONS_PER_MASTER, small_cartons_from_big, CONVERSION_PREFIX,
+)
+
+TWO_PLACES = Decimal('0.01')
 
 
 class QualityGrade(models.TextChoices):
@@ -31,8 +35,8 @@ class DateVariety(models.Model):
         'درجة الجودة', max_length=2,
         choices=QualityGrade.choices, blank=True, default='',
     )
-    # الحد الأدنى بالكراتين: لو الرصيد نزل عنه يظهر إنذار
-    min_stock = models.PositiveIntegerField('الحد الأدنى (كراتين)', default=200)
+    # الحد الأدنى بعدد كراتين 3.5 كجم: لو الرصيد نزل عنه يظهر إنذار
+    min_stock = models.PositiveIntegerField('الحد الأدنى (كراتين 3.5 كجم)', default=200)
     description = models.TextField('الوصف', blank=True)
     status = models.CharField(
         'الحالة', max_length=10, choices=Status.choices, default=Status.ACTIVE,
@@ -80,7 +84,7 @@ class Supplier(models.Model):
 
 
 class Customer(models.Model):
-    """العميل / التاجر اللي بنبيع له (حسابه بالجنيه، منفصل عن الموردين)"""
+    """العميل / التاجر اللي بنبيع له (حسابه بالجنيه)"""
     name = models.CharField('اسم العميل / التاجر', max_length=150)
     phone = models.CharField('الهاتف', max_length=30, blank=True)
     address = models.CharField('العنوان', max_length=255, blank=True)
@@ -149,7 +153,7 @@ class AppSettings(models.Model):
         'بادئة الصادر', max_length=6, default='ISS', validators=[PREFIX_VALIDATOR],
     )
     default_min_stock = models.PositiveIntegerField(
-        'الحد الأدنى الافتراضي (كراتين)', default=200,
+        'الحد الأدنى الافتراضي (كراتين 3.5 كجم)', default=200,
     )
 
     class Meta:
@@ -170,7 +174,10 @@ class AppSettings(models.Model):
 
 
 class Batch(models.Model):
-    """دفعة: ماستر من صنف واحد جت من مورد في شحنة واحدة، بسعر وسعر صرف ثابتين"""
+    """
+    دفعة: صنف واحد جه من مورد في شحنة واحدة، بسعر وسعر صرف ثابتين.
+    لكل دفعة رصيدين: كراتين 3.5 كجم (من الوارد) وكراتين 1 كجم (من التحويل).
+    """
     code = models.CharField('رمز الدفعة', max_length=30, unique=True)
     variety = models.ForeignKey(
         DateVariety, on_delete=models.PROTECT, related_name='batches',
@@ -179,16 +186,13 @@ class Batch(models.Model):
         Supplier, on_delete=models.PROTECT, related_name='batches',
     )
     receipt_date = models.DateField('تاريخ الشحنة')
-    cost_per_master = models.DecimalField(
-        'سعر شراء الماستر (ريال)', max_digits=14, decimal_places=4,
+    total_cost_sar = models.DecimalField(
+        'إجمالي سعر الدفعة (ريال)', max_digits=14, decimal_places=2,
     )
     exchange_rate = models.DecimalField(
         'سعر صرف الريال بالجنيه', max_digits=12, decimal_places=4,
     )
     initial_masters = models.PositiveIntegerField('عدد الماستر الأولي')
-    initial_weight_kg = models.DecimalField(
-        'الوزن الأولي (كجم)', max_digits=12, decimal_places=2,
-    )
 
     class Meta:
         ordering = ['receipt_date', 'id']
@@ -203,34 +207,36 @@ class Batch(models.Model):
         return self.initial_masters * CARTONS_PER_MASTER
 
     @property
-    def total_cost_sar(self):
-        return (self.cost_per_master * self.initial_masters).quantize(Decimal('0.01'))
+    def initial_weight_kg(self):
+        """الوزن الأولي = الكراتين × 3.5 (للعرض فقط، مش بيدخل في الرصيد)"""
+        return self.initial_cartons * BIG_CARTON_KG
 
     @property
     def total_cost_egp(self):
-        # عدد الماستر × سعر الماستر بالريال × سعر الصرف
-        return (self.total_cost_sar * self.exchange_rate).quantize(Decimal('0.01'))
+        """إجمالي الدفعة بالجنيه = السعر بالريال × سعر صرف الشحنة"""
+        return (self.total_cost_sar * self.exchange_rate).quantize(TWO_PLACES)
 
     @property
-    def cost_per_carton_sar(self):
-        return self.cost_per_master / CARTONS_PER_MASTER
+    def big_unit_cost_egp(self):
+        """تكلفة كرتونة 3.5 كجم بالجنيه (من غير تقريب عشان المجموع يطلع مظبوط)"""
+        return self.total_cost_egp / self.initial_cartons
 
-    @property
-    def cost_per_carton_egp(self):
-        """تكلفة الكرتونة بالجنيه: بنخصم منها وقت البيع عشان نحسب الربح"""
-        return self.cost_per_master * self.exchange_rate / CARTONS_PER_MASTER
+    def small_unit_cost_egp(self):
+        """
+        تكلفة كرتونة 1 كجم = تكلفة الكراتين اللي اتفتحت ÷ عدد الكراتين الناتجة
+        (متوسط كل التحويلات اللي حصلت على الدفعة). صفر لو مفيش تحويل.
+        """
+        agg = self.conversions.aggregate(big=Sum('big_cartons'), small=Sum('small_cartons'))
+        if not agg['small']:
+            return Decimal('0')
+        return agg['big'] * self.big_unit_cost_egp / agg['small']
 
     def current_stock(self):
-        """الرصيد = مجموع حركات الدفعة بالكراتين (والماستر بيتحسب منها)"""
-        agg = self.movements.aggregate(
-            cartons=Sum('cartons'), weight_kg=Sum('weight_kg'),
-        )
-        cartons = agg['cartons'] or 0
+        """الرصيد = مجموع حركات الدفعة، لكل نوع كرتونة لوحده"""
+        agg = self.movements.aggregate(big=Sum('cartons_big'), small=Sum('cartons_small'))
         return {
-            'cartons': cartons,
-            'masters': cartons // CARTONS_PER_MASTER,        # ماستر كاملة
-            'loose_cartons': cartons % CARTONS_PER_MASTER,   # كراتين زيادة
-            'weight_kg': agg['weight_kg'] or Decimal('0'),
+            'cartons_big': agg['big'] or 0,      # كراتين 3.5 كجم
+            'cartons_small': agg['small'] or 0,  # كراتين 1 كجم
         }
 
 
@@ -251,7 +257,7 @@ class Receipt(models.Model):
     invoice_ref = models.CharField('مرجع الفاتورة', max_length=50, blank=True)
     delivered_by = models.CharField('اسم المُسلِّم', max_length=100, blank=True)
     notes = models.TextField('ملاحظات', blank=True)
-    # بيتسجل تلقائي باسم المستخدم الفاتح السيستم
+    # بيتسجل تلقائي باسم المستخدم
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='receipts',
     )
@@ -276,7 +282,7 @@ class Receipt(models.Model):
 
     @property
     def total_cartons(self):
-        return self.total_masters * CARTONS_PER_MASTER  # أوتوماتيك
+        return self.total_masters * CARTONS_PER_MASTER
 
     @property
     def total_weight_kg(self):
@@ -284,15 +290,15 @@ class Receipt(models.Model):
 
     @property
     def total_cost_sar(self):
-        return sum((i.line_cost_sar for i in self.items.all()), Decimal('0'))
+        return sum((i.total_price_sar for i in self.items.all()), Decimal('0'))
 
     @property
     def total_cost_egp(self):
-        return (self.total_cost_sar * self.exchange_rate).quantize(Decimal('0.01'))
+        return (self.total_cost_sar * self.exchange_rate).quantize(TWO_PLACES)
 
 
 class ReceiptItem(models.Model):
-    """بند في الشحنة: صنف + عدد ماستر + الوزن الإجمالي + سعر الماستر (ريال)"""
+    """بند في الشحنة: صنف + عدد ماستر + السعر الكلي للبند بالريال"""
     receipt = models.ForeignKey(
         Receipt, on_delete=models.CASCADE, related_name='items',
     )
@@ -300,12 +306,8 @@ class ReceiptItem(models.Model):
     masters = models.PositiveIntegerField(
         'عدد الماستر', validators=[MinValueValidator(1)],
     )
-    weight_kg = models.DecimalField(
-        'الوزن الإجمالي (كجم)', max_digits=12, decimal_places=2,
-        validators=[MinValueValidator(Decimal('0.01'))],
-    )
-    price_per_master = models.DecimalField(
-        'سعر الماستر (ريال)', max_digits=14, decimal_places=2,
+    total_price_sar = models.DecimalField(
+        'السعر الكلي (ريال)', max_digits=14, decimal_places=2,
         validators=[MinValueValidator(Decimal('0'))],
     )
     # بتتربط تلقائيًا لما الشحنة تتحفظ
@@ -322,33 +324,40 @@ class ReceiptItem(models.Model):
         return self.masters * CARTONS_PER_MASTER
 
     @property
+    def weight_kg(self):
+        """الوزن الكلي = الكراتين × 3.5 (تلقائي، مبيتكتبش)"""
+        return self.cartons * BIG_CARTON_KG
+
+    @property
     def line_cost_sar(self):
-        return (Decimal(self.masters) * self.price_per_master).quantize(Decimal('0.01'))
+        return self.total_price_sar
 
     @property
     def line_cost_egp(self):
-        return (self.line_cost_sar * self.receipt.exchange_rate).quantize(Decimal('0.01'))
+        return (self.total_price_sar * self.receipt.exchange_rate).quantize(TWO_PLACES)
 
 
 class StockMovement(models.Model):
     """
-    دفتر حركات المخزن. الكراتين والقيم بالإشارة: وارد (+) وصادر (−).
-    الرصيد دايمًا = مجموع الكراتين، والماستر بيتحسب منها (كل 4 كراتين = ماستر).
+    دفتر حركات المخزن. الكميات بالإشارة: زيادة (+) ونقص (−).
+    - وارد: كراتين 3.5 كجم (+)
+    - تحويل: كراتين 3.5 كجم (−) وكراتين 1 كجم (+) في نفس الحركة
+    - صادر: كراتين 3.5 كجم (−) و/أو كراتين 1 كجم (−)
     """
 
     class MovementType(models.TextChoices):
         RECEIPT = 'receipt', 'وارد'
         ISSUE = 'issue', 'صادر'
+        CONVERSION = 'conversion', 'تحويل'
 
     batch = models.ForeignKey(
         Batch, on_delete=models.PROTECT, related_name='movements',
     )
     movement_type = models.CharField(max_length=12, choices=MovementType.choices)
-    cartons = models.IntegerField('الكراتين (بالإشارة)')
-    weight_kg = models.DecimalField('الوزن كجم (بالإشارة)', max_digits=12, decimal_places=2)
-    # قيمة الحركة بتكلفة الدفعة بالريال وبالجنيه (بسعر صرف الشحنة)، بالإشارة
-    cost_value_sar = models.DecimalField(max_digits=18, decimal_places=4)
-    cost_value_egp = models.DecimalField(max_digits=18, decimal_places=4)
+    cartons_big = models.IntegerField('كراتين 3.5 كجم (بالإشارة)', default=0)
+    cartons_small = models.IntegerField('كراتين 1 كجم (بالإشارة)', default=0)
+    # قيمة الحركة بتكلفة الدفعة بالجنيه، بالإشارة (الوارد +، والصادر −، والتحويل 0)
+    cost_value_egp = models.DecimalField(max_digits=18, decimal_places=4, default=0)
     # للصادر فقط: إيراد البيع بالجنيه
     revenue_value = models.DecimalField(
         max_digits=18, decimal_places=4, null=True, blank=True,
@@ -367,7 +376,56 @@ class StockMovement(models.Model):
         indexes = [models.Index(fields=['batch', 'movement_type'])]
 
     def __str__(self):
-        return f'{self.reference} ({self.cartons} كرتونة)'
+        return f'{self.reference} ({self.cartons_big} / {self.cartons_small})'
+
+
+class Conversion(models.Model):
+    """
+    تحويل كراتين 3.5 كجم إلى كراتين 1 كجم (على دفعة معينة).
+    عدد الكراتين الناتجة تلقائي، وتكلفة التحويل مصروف بيتخصم من الربح.
+    """
+    reference = models.CharField(
+        'المرجع', max_length=20, unique=True, editable=False,
+    )
+    date = models.DateField('تاريخ التحويل')
+    batch = models.ForeignKey(
+        Batch, on_delete=models.PROTECT, related_name='conversions',
+    )
+    big_cartons = models.PositiveIntegerField(
+        'كراتين 3.5 كجم المفتوحة', validators=[MinValueValidator(1)],
+    )
+    # تلقائي: big_cartons × 3.5 مقرّبًا لتحت (بتتحسب في save)
+    small_cartons = models.PositiveIntegerField(
+        'كراتين 1 كجم الناتجة', editable=False,
+    )
+    conversion_cost_egp = models.DecimalField(
+        'تكلفة التحويل (جنيه)', max_digits=14, decimal_places=2,
+        default=Decimal('0'), validators=[MinValueValidator(Decimal('0'))],
+    )
+    notes = models.TextField('ملاحظات', blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='conversions',
+    )
+
+    class Meta:
+        ordering = ['-date', '-id']
+        verbose_name = 'تحويل كراتين'
+        verbose_name_plural = 'تحويل الكراتين'
+
+    def save(self, *args, **kwargs):
+        self.small_cartons = small_cartons_from_big(self.big_cartons)
+        if not self.reference:
+            self.reference = DocumentSequence.next_reference(
+                CONVERSION_PREFIX, self.date.year)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.reference
+
+    @property
+    def variety(self):
+        """الصنف بييجي من الدفعة (كل دفعة صنف واحد)"""
+        return self.batch.variety
 
 
 class Issue(models.Model):
@@ -399,23 +457,12 @@ class Issue(models.Model):
         return self.reference
 
     @property
-    def total_masters(self):
-        """الماستر اللي اتكتب في خانة الماستر"""
-        return sum((i.masters for i in self.items.all()), 0)
+    def total_big_cartons(self):
+        return sum((i.big_cartons for i in self.items.all()), 0)
 
     @property
-    def loose_cartons(self):
-        """الكراتين اللي اتكتبت في خانة الكراتين"""
-        return sum((i.cartons for i in self.items.all()), 0)
-
-    @property
-    def total_cartons(self):
-        """الإجمالي = (الماستر × 4) + الكراتين"""
-        return sum((i.total_cartons for i in self.items.all()), 0)
-
-    @property
-    def total_weight_kg(self):
-        return sum((i.weight_kg for i in self.items.all()), Decimal('0'))
+    def total_small_cartons(self):
+        return sum((i.small_cartons for i in self.items.all()), 0)
 
     @property
     def total_revenue(self):
@@ -424,22 +471,27 @@ class Issue(models.Model):
 
 
 class IssueItem(models.Model):
-    """بند بيع: دفعة + ماستر + كراتين (مستقلين) + الوزن + سعر بيع الماستر (جنيه)"""
+    """بند بيع: دفعة + كراتين 3.5 كجم وسعرها + كراتين 1 كجم وسعرها (بالجنيه)"""
     issue = models.ForeignKey(
         Issue, on_delete=models.CASCADE, related_name='items',
     )
     batch = models.ForeignKey(
         Batch, on_delete=models.PROTECT, related_name='issue_items',
     )
-    masters = models.PositiveIntegerField('عدد الماستر المباعة', default=0)
-    cartons = models.PositiveIntegerField('عدد الكراتين المباعة', default=0)
-    weight_kg = models.DecimalField(
-        'الوزن (كجم)', max_digits=12, decimal_places=2,
-        validators=[MinValueValidator(Decimal('0.01'))],
+    big_cartons = models.PositiveIntegerField('عدد كراتين 3.5 كجم', default=0)
+    big_price = models.DecimalField(
+        'سعر الكرتونة 3.5 كجم (جنيه)', max_digits=14, decimal_places=2,
+        default=Decimal('0'), validators=[MinValueValidator(Decimal('0'))],
     )
-    price_per_master = models.DecimalField(
-        'سعر بيع الماستر (جنيه)', max_digits=14, decimal_places=2,
-        validators=[MinValueValidator(Decimal('0'))],
+    small_cartons = models.PositiveIntegerField('عدد كراتين 1 كجم', default=0)
+    small_price = models.DecimalField(
+        'سعر الكرتونة 1 كجم (جنيه)', max_digits=14, decimal_places=2,
+        default=Decimal('0'), validators=[MinValueValidator(Decimal('0'))],
+    )
+    # تكلفة المباع بالجنيه: بتتحسب وتتخزن وقت حفظ البيع (القيمة وقتها)
+    cost_egp = models.DecimalField(
+        'تكلفة المباع (جنيه)', max_digits=18, decimal_places=2,
+        default=Decimal('0'), editable=False,
     )
     note = models.CharField('ملاحظة', max_length=100, blank=True)
 
@@ -447,22 +499,21 @@ class IssueItem(models.Model):
         return f'{self.issue.reference} / {self.batch.code}'
 
     @property
-    def total_cartons(self):
-        """(عدد الماسترات × 4) + عدد الكراتين. مثال: 2 ماستر و3 كراتين = 11"""
-        return self.masters * CARTONS_PER_MASTER + self.cartons
+    def variety(self):
+        """الصنف بييجي من الدفعة"""
+        return self.batch.variety
 
     @property
     def line_revenue(self):
-        """الإيراد = إجمالي الكراتين ÷ 4 × سعر الماستر"""
+        """السعر النهائي = (كراتين 3.5 × سعرها) + (كراتين 1 × سعرها)"""
         return (
-            Decimal(self.total_cartons) / CARTONS_PER_MASTER * self.price_per_master
-        ).quantize(Decimal('0.01'))
+            self.big_cartons * self.big_price + self.small_cartons * self.small_price
+        ).quantize(TWO_PLACES)
 
     @property
     def line_cost_egp(self):
-        """التكلفة بالجنيه (بسعر صرف شحنة الدفعة) = إجمالي الكراتين × تكلفة الكرتونة"""
-        return (self.total_cartons * self.batch.cost_per_carton_egp).quantize(
-            Decimal('0.01'))
+        return self.cost_egp
+
 
 class PaymentMethod(models.TextChoices):
     """طرق الدفع (هنزودها في الآخر لو العميل طلب)"""
@@ -471,64 +522,6 @@ class PaymentMethod(models.TextChoices):
     CHEQUE = 'cheque', 'شيك'
     OTHER = 'other', 'أخرى'
 
-
-class SupplierPayment(models.Model):
-    """دفعة للمورد (بالريال). ممكن تتوزع على شحنات، واللي مش متوزع دفعة عامة"""
-    supplier = models.ForeignKey(
-        Supplier, on_delete=models.PROTECT, related_name='payments',
-    )
-    date = models.DateField('تاريخ الدفع')
-    amount = models.DecimalField(
-        'المبلغ (ريال)', max_digits=14, decimal_places=2,
-        validators=[MinValueValidator(Decimal('0.01'))],
-    )
-    method = models.CharField(
-        'طريقة الدفع', max_length=20,
-        choices=PaymentMethod.choices, default=PaymentMethod.CASH,
-    )
-    notes = models.TextField('ملاحظات', blank=True)
-    created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
-        related_name='supplier_payments',
-    )
-
-    class Meta:
-        ordering = ['-date', '-id']
-        verbose_name = 'دفعة مورد'
-        verbose_name_plural = 'مدفوعات الموردين'
-
-    def __str__(self):
-        return f'{self.supplier} - {self.amount}'
-
-    @property
-    def allocated_amount(self):
-        """الجزء المتوزع على شحنات"""
-        return sum((a.amount for a in self.allocations.all()), Decimal('0'))
-
-    @property
-    def unallocated_amount(self):
-        """الجزء العام على الحساب (مش مربوط بشحنة)"""
-        return self.amount - self.allocated_amount
-
-
-class SupplierPaymentAllocation(models.Model):
-    """توزيع جزء من دفعة على شحنة معينة"""
-    payment = models.ForeignKey(
-        SupplierPayment, on_delete=models.CASCADE, related_name='allocations',
-    )
-    receipt = models.ForeignKey(
-        Receipt, on_delete=models.PROTECT, related_name='payment_allocations',
-    )
-    amount = models.DecimalField(
-        'المبلغ المخصص (ريال)', max_digits=14, decimal_places=2,
-        validators=[MinValueValidator(Decimal('0.01'))],
-    )
-
-    class Meta:
-        unique_together = ('payment', 'receipt')
-
-    def __str__(self):
-        return f'{self.receipt.reference}: {self.amount}'
 
 class CustomerPayment(models.Model):
     """تحصيل من عميل (بالجنيه). ممكن يتوزع على فواتير بيع، واللي مش متوزع تحصيل عام"""
@@ -585,5 +578,3 @@ class CustomerPaymentAllocation(models.Model):
 
     def __str__(self):
         return f'{self.issue.reference}: {self.amount}'
-
-

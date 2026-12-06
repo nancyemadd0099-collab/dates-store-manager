@@ -1,5 +1,5 @@
-
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -145,6 +145,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # ======================================================================
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ),
     'DEFAULT_PERMISSION_CLASSES': (
@@ -156,8 +157,11 @@ REST_FRAMEWORK = {
     ),
     'DEFAULT_THROTTLE_RATES': {
         'user': '5000/hour',
+        'login': '5/minute',            # محاولات الدخول (حماية من تخمين كلمة المرور)
+        'password_reset': '5/hour',     # طلبات "نسيت كلمة المرور"
+        'password_confirm': '20/hour',  # تأكيد كلمة المرور الجديدة
     },
-    # عدد الـ proxies اللي قدام Django (Nginx = 1)
+    # عدد الـ proxies اللي قدام Django (Nginx = 1). مهم لحماية الدخول
     'NUM_PROXIES': int(os.getenv('NUM_PROXIES', '0')),
 }
 
@@ -168,6 +172,9 @@ if not DEBUG:
     )
 
 SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
+    # مدة الجلسة لما المستخدم يختار "تذكّرني" (من غير تذكّرني بتبقى يوم واحد، بنظبطها في الـ view)
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=30),
     'UPDATE_LAST_LOGIN': True,
 }
 
@@ -201,11 +208,10 @@ LOGGING = {
     'root': {'handlers': ['console'], 'level': os.getenv('LOG_LEVEL', 'INFO')},
 }
 
-
 # ======================================================================
-# البريد الإلكتروني (أكواد التأكيد واستعادة كلمة المرور)
+# البريد الإلكتروني (رابط استعادة كلمة المرور)
 # ======================================================================
-# التطوير: الرسايل بتتطبع في الـ Terminal. الإنتاج: Gmail SMTP
+# التطوير: الرسايل بتتطبع في الـ Terminal. الإنتاج: Gmail SMTP (مجاني)
 EMAIL_BACKEND = os.getenv(
     'EMAIL_BACKEND',
     'django.core.mail.backends.console.EmailBackend' if DEBUG
@@ -216,7 +222,12 @@ EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
 EMAIL_USE_TLS = env_bool('EMAIL_USE_TLS', True)
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+EMAIL_TIMEOUT = 10   # ثواني: لو Gmail مردّش مبنعلّقش الطلب
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'noreply@localhost')
+SITE_NAME = os.getenv('SITE_NAME', 'مخزن التمور')
 
+# عنوان الفرونت: الرابط اللي بيتبعت في الإيميل بيفتح صفحة تغيير كلمة المرور عليه
+FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173').rstrip('/')
 
-
+# صلاحية رابط استعادة كلمة المرور: ساعة واحدة (بالثواني)، وبيبطل أول ما الباسورد يتغير
+PASSWORD_RESET_TIMEOUT = 3600

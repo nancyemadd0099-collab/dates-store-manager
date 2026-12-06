@@ -9,11 +9,10 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .constants import CARTONS_PER_MASTER
 from .dashboard import sums
-from .models import DateVariety, IssueItem, ReceiptItem, StockMovement
+from .ledger import customer_totals
+from .models import Batch, Conversion, DateVariety, IssueItem, ReceiptItem, StockMovement
 from .money import money, percent
-from .ledger import supplier_totals, customer_totals, supplier_totals
 
 T = StockMovement.MovementType
 ZERO = Decimal('0')
@@ -92,11 +91,6 @@ def build(columns, rows, totals=None):
     return {'columns': columns, 'rows': rows, 'totals': totals}
 
 
-def split(cartons):
-    """كراتين ← (ماستر كاملة، كراتين زيادة)"""
-    return divmod(cartons, CARTONS_PER_MASTER)
-
-
 # ======================================================================
 # 1) جرد المخزون بالأصناف (الرصيد حتى تاريخ النهاية)
 # ======================================================================
@@ -104,8 +98,7 @@ def stock_by_variety(p):
     db_rows = (
         base(p).filter(date__lte=p.date_to)
         .values('batch__variety_id')
-        .annotate(c=Sum('cartons'), kg=Sum('weight_kg'),
-                  sar=Sum('cost_value_sar'), egp=Sum('cost_value_egp'))
+        .annotate(b=Sum('cartons_big'), s=Sum('cartons_small'), egp=Sum('cost_value_egp'))
         .order_by()
     )
     data = {r['batch__variety_id']: r for r in db_rows}
@@ -115,26 +108,21 @@ def stock_by_variety(p):
     rows = []
     for v in varieties.order_by('name_ar'):
         r = data.get(v.id, {})
-        cartons = r.get('c') or 0
-        masters, loose = split(cartons)
+        big = r.get('b') or 0
         rows.append({
             'variety': v.name_ar, 'code': v.code, 'min_stock': v.min_stock,
-            'masters': masters, 'loose_cartons': loose, 'cartons': cartons,
-            'weight_kg': r.get('kg') or ZERO,
-            'value_sar': money(r.get('sar') or ZERO),
+            'big_cartons': big, 'small_cartons': r.get('s') or 0,
             'value_egp': money(r.get('egp') or ZERO),
-            'alert': 'منخفض' if v.min_stock and cartons <= v.min_stock else 'جيد',
+            'alert': 'منخفض' if v.min_stock and big <= v.min_stock else 'جيد',
         })
     columns = [
         col('variety', 'الصنف'), col('code', 'الرمز'),
-        col('min_stock', 'الحد الأدنى (كراتين)', 'number'),
-        col('masters', 'الماستر', 'number'), col('loose_cartons', 'كراتين زيادة', 'number'),
-        col('cartons', 'إجمالي الكراتين', 'number'), col('weight_kg', 'الوزن (كجم)', 'kg'),
-        col('value_sar', 'القيمة (ريال)', 'money'), col('value_egp', 'القيمة (جنيه)', 'money'),
-        col('alert', 'الحالة'),
+        col('min_stock', 'الحد الأدنى (كراتين 3.5 كجم)', 'number'),
+        col('big_cartons', 'كراتين 3.5 كجم', 'number'),
+        col('small_cartons', 'كراتين 1 كجم', 'number'),
+        col('value_egp', 'القيمة (جنيه)', 'money'), col('alert', 'الحالة'),
     ]
-    return build(columns, rows,
-                 total_of(rows, ['cartons', 'weight_kg', 'value_sar', 'value_egp']))
+    return build(columns, rows, total_of(rows, ['big_cartons', 'small_cartons', 'value_egp']))
 
 
 # ======================================================================
@@ -144,50 +132,47 @@ def stock_by_batch(p):
     qs = (
         base(p).filter(date__lte=p.date_to)
         .values('batch_id', 'batch__code', 'batch__variety__name_ar',
-                'batch__supplier__name', 'batch__receipt_date',
-                'batch__cost_per_master', 'batch__exchange_rate')
+                'batch__supplier__name', 'batch__receipt_date', 'batch__exchange_rate')
         .annotate(
-            rec_c=Sum('cartons', filter=Q(movement_type=T.RECEIPT)),
-            rec_kg=Sum('weight_kg', filter=Q(movement_type=T.RECEIPT)),
-            iss_c=Sum('cartons', filter=Q(movement_type=T.ISSUE)),
-            iss_kg=Sum('weight_kg', filter=Q(movement_type=T.ISSUE)),
-            bal_c=Sum('cartons'), bal_kg=Sum('weight_kg'),
-            sar=Sum('cost_value_sar'), egp=Sum('cost_value_egp'),
+            rec_b=Sum('cartons_big', filter=Q(movement_type=T.RECEIPT)),
+            conv_b=Sum('cartons_big', filter=Q(movement_type=T.CONVERSION)),
+            conv_s=Sum('cartons_small', filter=Q(movement_type=T.CONVERSION)),
+            iss_b=Sum('cartons_big', filter=Q(movement_type=T.ISSUE)),
+            iss_s=Sum('cartons_small', filter=Q(movement_type=T.ISSUE)),
+            bal_b=Sum('cartons_big'), bal_s=Sum('cartons_small'),
+            egp=Sum('cost_value_egp'),
         )
         .order_by('batch__receipt_date', 'batch_id')
     )
     rows = []
     for r in qs:
-        if not p.include_empty and r['bal_c'] == 0 and r['bal_kg'] == 0:
+        if not p.include_empty and r['bal_b'] == 0 and r['bal_s'] == 0:
             continue
-        masters, loose = split(r['bal_c'])
         rows.append({
             'batch': r['batch__code'], 'variety': r['batch__variety__name_ar'],
             'supplier': r['batch__supplier__name'],
             'receipt_date': r['batch__receipt_date'],
-            'cost_per_master': r['batch__cost_per_master'].quantize(Decimal('0.01')),
             'exchange_rate': r['batch__exchange_rate'],
-            'received_cartons': r['rec_c'] or 0, 'received_kg': r['rec_kg'] or ZERO,
-            'issued_cartons': -(r['iss_c'] or 0), 'issued_kg': -(r['iss_kg'] or ZERO),
-            'balance_masters': masters, 'balance_loose': loose,
-            'balance_cartons': r['bal_c'], 'balance_kg': r['bal_kg'],
-            'value_sar': money(r['sar']), 'value_egp': money(r['egp']),
+            'received_big': r['rec_b'] or 0,
+            'converted_big': -(r['conv_b'] or 0), 'converted_small': r['conv_s'] or 0,
+            'issued_big': -(r['iss_b'] or 0), 'issued_small': -(r['iss_s'] or 0),
+            'balance_big': r['bal_b'], 'balance_small': r['bal_s'],
+            'value_egp': money(r['egp']),
         })
     columns = [
         col('batch', 'الدفعة'), col('variety', 'الصنف'), col('supplier', 'المورد'),
-        col('receipt_date', 'تاريخ الشحنة', 'date'),
-        col('cost_per_master', 'سعر الماستر (ريال)', 'money'),
-        col('exchange_rate', 'سعر الصرف', 'number'),
-        col('received_cartons', 'وارد (كراتين)', 'number'), col('received_kg', 'وارد (كجم)', 'kg'),
-        col('issued_cartons', 'صادر (كراتين)', 'number'), col('issued_kg', 'صادر (كجم)', 'kg'),
-        col('balance_masters', 'الرصيد (ماستر)', 'number'),
-        col('balance_loose', 'كراتين زيادة', 'number'),
-        col('balance_cartons', 'الرصيد (كراتين)', 'number'),
-        col('balance_kg', 'الرصيد (كجم)', 'kg'),
-        col('value_sar', 'القيمة (ريال)', 'money'), col('value_egp', 'القيمة (جنيه)', 'money'),
+        col('receipt_date', 'تاريخ الشحنة', 'date'), col('exchange_rate', 'سعر الصرف', 'number'),
+        col('received_big', 'وارد (كراتين 3.5)', 'number'),
+        col('converted_big', 'اتفتح للتحويل (كراتين 3.5)', 'number'),
+        col('converted_small', 'ناتج التحويل (كراتين 1 كجم)', 'number'),
+        col('issued_big', 'صادر (كراتين 3.5)', 'number'),
+        col('issued_small', 'صادر (كراتين 1 كجم)', 'number'),
+        col('balance_big', 'الرصيد (كراتين 3.5)', 'number'),
+        col('balance_small', 'الرصيد (كراتين 1 كجم)', 'number'),
+        col('value_egp', 'القيمة (جنيه)', 'money'),
     ]
-    keys = ['received_cartons', 'received_kg', 'issued_cartons', 'issued_kg',
-            'balance_cartons', 'balance_kg', 'value_sar', 'value_egp']
+    keys = ['received_big', 'converted_big', 'converted_small', 'issued_big',
+            'issued_small', 'balance_big', 'balance_small', 'value_egp']
     return build(columns, rows, total_of(rows, keys))
 
 
@@ -211,19 +196,17 @@ def receipts_report(p):
         'supplier': i.receipt.supplier.name, 'variety': i.variety.name_ar,
         'batch': i.batch.code if i.batch else '',
         'masters': i.masters, 'cartons': i.cartons, 'weight_kg': i.weight_kg,
-        'price_per_master': i.price_per_master, 'total_sar': i.line_cost_sar,
-        'exchange_rate': i.receipt.exchange_rate, 'total_egp': i.line_cost_egp,
-        'user': i.receipt.created_by.display_name,
+        'total_sar': i.total_price_sar, 'exchange_rate': i.receipt.exchange_rate,
+        'total_egp': i.line_cost_egp, 'user': i.receipt.created_by.display_name,
     } for i in receipt_items(p)]
     columns = [
         col('date', 'تاريخ الشحنة', 'date'), col('reference', 'المرجع'),
         col('supplier', 'المورد'), col('variety', 'الصنف'), col('batch', 'الدفعة'),
-        col('masters', 'الماستر', 'number'), col('cartons', 'الكراتين', 'number'),
+        col('masters', 'الماستر', 'number'), col('cartons', 'الكراتين (3.5 كجم)', 'number'),
         col('weight_kg', 'الوزن (كجم)', 'kg'),
-        col('price_per_master', 'سعر الماستر (ريال)', 'money'),
-        col('total_sar', 'الإجمالي (ريال)', 'money'),
+        col('total_sar', 'السعر الكلي (ريال)', 'money'),
         col('exchange_rate', 'سعر الصرف', 'number'),
-        col('total_egp', 'الإجمالي (جنيه)', 'money'), col('user', 'سجلها'),
+        col('total_egp', 'السعر الكلي (جنيه)', 'money'), col('user', 'سجلها'),
     ]
     return build(columns, rows, total_of(
         rows, ['masters', 'cartons', 'weight_kg', 'total_sar', 'total_egp']))
@@ -249,34 +232,68 @@ def issue_items(p):
 def issues_report(p):
     rows = []
     for i in issue_items(p):
-        revenue, cost = i.line_revenue, i.line_cost_egp
+        revenue, cost = i.line_revenue, i.cost_egp
         rows.append({
             'date': i.issue.date, 'reference': i.issue.reference,
             'customer': i.issue.customer.name, 'variety': i.batch.variety.name_ar,
-            'batch': i.batch.code, 'masters': i.masters, 'cartons': i.cartons,
-            'total_cartons': i.total_cartons, 'weight_kg': i.weight_kg,
-            'price_per_master': i.price_per_master, 'revenue': revenue,
-            'cost': cost, 'profit': revenue - cost, 'percent': percent(revenue - cost, cost),
+            'batch': i.batch.code,
+            'big_cartons': i.big_cartons, 'big_price': i.big_price,
+            'small_cartons': i.small_cartons, 'small_price': i.small_price,
+            'revenue': revenue, 'cost': cost, 'profit': revenue - cost,
+            'percent': percent(revenue - cost, cost),
             'user': i.issue.created_by.display_name,
         })
     columns = [
         col('date', 'تاريخ البيع', 'date'), col('reference', 'المرجع'),
         col('customer', 'المشتري'), col('variety', 'الصنف'), col('batch', 'الدفعة'),
-        col('masters', 'الماستر', 'number'), col('cartons', 'الكراتين', 'number'),
-        col('total_cartons', 'إجمالي الكراتين', 'number'), col('weight_kg', 'الوزن (كجم)', 'kg'),
-        col('price_per_master', 'سعر الماستر (جنيه)', 'money'),
-        col('revenue', 'إجمالي البيع (جنيه)', 'money'),
+        col('big_cartons', 'كراتين 3.5 كجم', 'number'),
+        col('big_price', 'سعر الكرتونة 3.5 (جنيه)', 'money'),
+        col('small_cartons', 'كراتين 1 كجم', 'number'),
+        col('small_price', 'سعر الكرتونة 1 كجم (جنيه)', 'money'),
+        col('revenue', 'السعر النهائي (جنيه)', 'money'),
         col('cost', 'التكلفة (جنيه)', 'money'), col('profit', 'الربح (جنيه)', 'money'),
         col('percent', 'نسبة الربح %', 'percent'), col('user', 'سجلها'),
     ]
-    totals = total_of(rows, ['masters', 'cartons', 'total_cartons', 'weight_kg',
-                             'revenue', 'cost', 'profit'])
+    totals = total_of(rows, ['big_cartons', 'small_cartons', 'revenue', 'cost', 'profit'])
     totals['percent'] = percent(totals['profit'], totals['cost'])
     return build(columns, rows, totals)
 
 
 # ======================================================================
-# 5) سجل تسليمات الموردين
+# 5) تقرير التحويل
+# ======================================================================
+def conversions_in_range(p):
+    qs = Conversion.objects.filter(
+        date__gte=p.date_from, date__lte=p.date_to,
+    ).select_related('batch__variety', 'batch__supplier',
+                     'batch__receipt_item__receipt', 'created_by')
+    if p.variety:
+        qs = qs.filter(batch__variety_id=p.variety)
+    if p.supplier:
+        qs = qs.filter(batch__supplier_id=p.supplier)
+    return qs.order_by('date', 'id')
+
+
+def conversions_report(p):
+    rows = [{
+        'date': c.date, 'reference': c.reference, 'variety': c.batch.variety.name_ar,
+        'batch': c.batch.code, 'big_cartons': c.big_cartons,
+        'small_cartons': c.small_cartons, 'conversion_cost_egp': c.conversion_cost_egp,
+        'user': c.created_by.display_name,
+    } for c in conversions_in_range(p)]
+    columns = [
+        col('date', 'تاريخ التحويل', 'date'), col('reference', 'المرجع'),
+        col('variety', 'الصنف'), col('batch', 'الدفعة'),
+        col('big_cartons', 'كراتين 3.5 كجم المفتوحة', 'number'),
+        col('small_cartons', 'كراتين 1 كجم الناتجة', 'number'),
+        col('conversion_cost_egp', 'تكلفة التحويل (جنيه)', 'money'), col('user', 'سجلها'),
+    ]
+    return build(columns, rows, total_of(
+        rows, ['big_cartons', 'small_cartons', 'conversion_cost_egp']))
+
+
+# ======================================================================
+# 6) سجل تسليمات الموردين
 # ======================================================================
 def supplier_deliveries(p):
     groups = {}
@@ -289,7 +306,7 @@ def supplier_deliveries(p):
         g['masters'] += i.masters
         g['cartons'] += i.cartons
         g['weight_kg'] += i.weight_kg
-        g['total_sar'] += i.line_cost_sar
+        g['total_sar'] += i.total_price_sar
         g['total_egp'] += i.line_cost_egp
         if g['last_delivery'] is None or i.receipt.date > g['last_delivery']:
             g['last_delivery'] = i.receipt.date
@@ -297,7 +314,7 @@ def supplier_deliveries(p):
             for g in sorted(groups.values(), key=lambda x: x['supplier'])]
     columns = [
         col('supplier', 'المورد'), col('deliveries', 'عدد الشحنات', 'number'),
-        col('masters', 'الماستر', 'number'), col('cartons', 'الكراتين', 'number'),
+        col('masters', 'الماستر', 'number'), col('cartons', 'الكراتين (3.5 كجم)', 'number'),
         col('weight_kg', 'الوزن (كجم)', 'kg'), col('total_sar', 'الإجمالي (ريال)', 'money'),
         col('total_egp', 'الإجمالي (جنيه)', 'money'), col('last_delivery', 'آخر شحنة', 'date'),
     ]
@@ -306,7 +323,7 @@ def supplier_deliveries(p):
 
 
 # ======================================================================
-# 6) سجل الحركات
+# 7) سجل الحركات
 # ======================================================================
 def movements_report(p):
     moves = in_range(base(p), p).select_related(
@@ -314,22 +331,22 @@ def movements_report(p):
     rows = [{
         'date': m.date, 'reference': m.reference, 'type': m.get_movement_type_display(),
         'batch': m.batch.code, 'variety': m.batch.variety.name_ar,
-        'supplier': m.batch.supplier.name, 'cartons': m.cartons,
-        'weight_kg': m.weight_kg, 'value_egp': money(m.cost_value_egp),
+        'supplier': m.batch.supplier.name, 'cartons_big': m.cartons_big,
+        'cartons_small': m.cartons_small, 'value_egp': money(m.cost_value_egp),
         'user': m.created_by.display_name,
     } for m in moves]
     columns = [
         col('date', 'التاريخ', 'date'), col('reference', 'المرجع'), col('type', 'النوع'),
         col('batch', 'الدفعة'), col('variety', 'الصنف'), col('supplier', 'المورد'),
-        col('cartons', 'الكراتين (بالإشارة)', 'number'),
-        col('weight_kg', 'الوزن (بالإشارة)', 'kg'),
+        col('cartons_big', 'كراتين 3.5 كجم (بالإشارة)', 'number'),
+        col('cartons_small', 'كراتين 1 كجم (بالإشارة)', 'number'),
         col('value_egp', 'التكلفة (جنيه)', 'money'), col('user', 'المستخدم'),
     ]
     return build(columns, rows)
 
 
 # ======================================================================
-# 7) كشف الحركة: افتتاحي + وارد − صادر = ختامي (لكل صنف)
+# 8) كشف الحركة: افتتاحي + وارد/تحويل − صادر = ختامي (لكل صنف ولكل نوع كرتونة)
 # ======================================================================
 def movement_statement(p):
     before = Q(date__lt=p.date_from)
@@ -338,140 +355,169 @@ def movement_statement(p):
         base(p).filter(date__lte=p.date_to)
         .values('batch__variety__name_ar', 'batch__variety__code')
         .annotate(
-            open_c=Sum('cartons', filter=before), open_kg=Sum('weight_kg', filter=before),
-            rec_c=Sum('cartons', filter=after & Q(movement_type=T.RECEIPT)),
-            rec_kg=Sum('weight_kg', filter=after & Q(movement_type=T.RECEIPT)),
-            iss_c=Sum('cartons', filter=after & Q(movement_type=T.ISSUE)),
-            iss_kg=Sum('weight_kg', filter=after & Q(movement_type=T.ISSUE)),
-            close_c=Sum('cartons'), close_kg=Sum('weight_kg'),
+            open_b=Sum('cartons_big', filter=before),
+            open_s=Sum('cartons_small', filter=before),
+            rec_b=Sum('cartons_big', filter=after & Q(movement_type=T.RECEIPT)),
+            conv_b=Sum('cartons_big', filter=after & Q(movement_type=T.CONVERSION)),
+            conv_s=Sum('cartons_small', filter=after & Q(movement_type=T.CONVERSION)),
+            iss_b=Sum('cartons_big', filter=after & Q(movement_type=T.ISSUE)),
+            iss_s=Sum('cartons_small', filter=after & Q(movement_type=T.ISSUE)),
+            close_b=Sum('cartons_big'), close_s=Sum('cartons_small'),
         )
         .order_by('batch__variety__name_ar')
     )
     rows = [{
         'variety': r['batch__variety__name_ar'], 'code': r['batch__variety__code'],
-        'opening_cartons': r['open_c'] or 0, 'opening_kg': r['open_kg'] or ZERO,
-        'received_cartons': r['rec_c'] or 0, 'received_kg': r['rec_kg'] or ZERO,
-        'issued_cartons': -(r['iss_c'] or 0), 'issued_kg': -(r['iss_kg'] or ZERO),
-        'closing_cartons': r['close_c'], 'closing_kg': r['close_kg'],
+        'opening_big': r['open_b'] or 0, 'received_big': r['rec_b'] or 0,
+        'converted_big': -(r['conv_b'] or 0), 'issued_big': -(r['iss_b'] or 0),
+        'closing_big': r['close_b'],
+        'opening_small': r['open_s'] or 0, 'converted_small': r['conv_s'] or 0,
+        'issued_small': -(r['iss_s'] or 0), 'closing_small': r['close_s'],
     } for r in db_rows]
     columns = [
         col('variety', 'الصنف'), col('code', 'الرمز'),
-        col('opening_cartons', 'افتتاحي (كراتين)', 'number'), col('opening_kg', 'افتتاحي (كجم)', 'kg'),
-        col('received_cartons', 'وارد (كراتين)', 'number'), col('received_kg', 'وارد (كجم)', 'kg'),
-        col('issued_cartons', 'صادر (كراتين)', 'number'), col('issued_kg', 'صادر (كجم)', 'kg'),
-        col('closing_cartons', 'ختامي (كراتين)', 'number'), col('closing_kg', 'ختامي (كجم)', 'kg'),
+        col('opening_big', 'افتتاحي (3.5 كجم)', 'number'),
+        col('received_big', 'وارد (3.5 كجم)', 'number'),
+        col('converted_big', 'اتفتح للتحويل (3.5 كجم)', 'number'),
+        col('issued_big', 'صادر (3.5 كجم)', 'number'),
+        col('closing_big', 'ختامي (3.5 كجم)', 'number'),
+        col('opening_small', 'افتتاحي (1 كجم)', 'number'),
+        col('converted_small', 'ناتج التحويل (1 كجم)', 'number'),
+        col('issued_small', 'صادر (1 كجم)', 'number'),
+        col('closing_small', 'ختامي (1 كجم)', 'number'),
     ]
     return build(columns, rows, total_of(rows, [c['key'] for c in columns[2:]]))
 
 
 # ======================================================================
-# 8) الأرباح والخسائر: ?group_by=shipment|supplier|customer|variety|batch|month
+# 9) الأرباح والخسائر: ?group_by=shipment|supplier|customer|variety|batch|month
+#    الربح = الإيراد − تكلفة المباع − تكلفة التحويل
 # ======================================================================
-def group_key(item, group_by):
-    batch = item.batch
+BATCH_GROUPS = ('shipment', 'supplier', 'variety', 'batch')
+
+
+def new_group(label):
+    return {
+        'label': label, 'sold_big': 0, 'sold_small': 0, 'revenue': ZERO, 'cost': ZERO,
+        'conversion_cost': ZERO, 'remaining_big': 0, 'remaining_small': 0,
+        'remaining_value': ZERO,
+    }
+
+
+def batch_group(batch, group_by):
     if group_by == 'supplier':
         return batch.supplier_id, batch.supplier.name
-    if group_by == 'customer':
-        return item.issue.customer_id, item.issue.customer.name
     if group_by == 'variety':
         return batch.variety_id, batch.variety.name_ar
     if group_by == 'batch':
         return batch.id, batch.code
-    if group_by == 'month':
-        month = item.issue.date.strftime('%Y-%m')
-        return month, month
     rec = getattr(batch, 'receipt_item', None)   # الشحنة = إذن الاستلام اللي الدفعة جت منه
     if rec:
         return rec.receipt_id, f'{rec.receipt.reference} - {batch.supplier.name}'
     return f'batch-{batch.id}', batch.code
 
 
+def item_group(item, group_by):
+    if group_by == 'customer':
+        return item.issue.customer_id, item.issue.customer.name
+    if group_by == 'month':
+        month = item.issue.date.strftime('%Y-%m')
+        return month, month
+    return batch_group(item.batch, group_by)
+
+
 def profit_loss(p):
     groups = {}
+
+    def group(key, label):
+        return groups.setdefault(key, new_group(label))
+
     for item in issue_items(p):
-        key, label = group_key(item, p.group_by)
-        g = groups.setdefault(key, {
-            'label': label, 'cartons': 0, 'weight_kg': ZERO, 'revenue': ZERO, 'cost': ZERO})
-        g['cartons'] += item.total_cartons
-        g['weight_kg'] += item.weight_kg
+        key, label = item_group(item, p.group_by)
+        g = group(key, label)
+        g['sold_big'] += item.big_cartons
+        g['sold_small'] += item.small_cartons
         g['revenue'] += item.line_revenue
-        g['cost'] += item.line_cost_egp
+        g['cost'] += item.cost_egp
+
+    # تكلفة التحويل مصروف بيتخصم من الربح
+    for conv in conversions_in_range(p):
+        if p.group_by == 'customer':
+            key, label = 'conversion-costs', 'تكلفة التحويل (غير مرتبطة بعميل)'
+        elif p.group_by == 'month':
+            key = label = conv.date.strftime('%Y-%m')
+        else:
+            key, label = batch_group(conv.batch, p.group_by)
+        group(key, label)['conversion_cost'] += conv.conversion_cost_egp
+
+    # المتبقي في المخزن (عدد الكراتين من كل نوع) لكل مجموعة
+    if p.group_by in BATCH_GROUPS:
+        stock = (
+            base(p).filter(date__lte=p.date_to).values('batch_id')
+            .annotate(b=Sum('cartons_big'), s=Sum('cartons_small'),
+                      v=Sum('cost_value_egp')).order_by()
+        )
+        batches = Batch.objects.select_related(
+            'variety', 'supplier', 'receipt_item__receipt',
+        ).in_bulk([r['batch_id'] for r in stock])
+        for r in stock:
+            if not (r['b'] or r['s']):
+                continue
+            key, label = batch_group(batches[r['batch_id']], p.group_by)
+            g = group(key, label)
+            g['remaining_big'] += r['b']
+            g['remaining_small'] += r['s']
+            g['remaining_value'] += r['v']
 
     extras = {}
-    if p.group_by == 'shipment':   # إجمالي الشحنة والمتبقي منها
+    if p.group_by == 'shipment':   # إجمالي الشحنة (اللي اتشترى)
         ids = [k for k in groups if isinstance(k, int)]
-        for it in ReceiptItem.objects.filter(receipt_id__in=ids).select_related('receipt'):
-            e = extras.setdefault(it.receipt_id, {
-                'purchased_cartons': 0, 'purchase_cost': ZERO,
-                'remaining_cartons': 0, 'remaining_value': ZERO})
-            e['purchased_cartons'] += it.cartons
+        for it in ReceiptItem.objects.filter(receipt_id__in=ids):
+            e = extras.setdefault(it.receipt_id, {'purchased_big': 0, 'purchase_cost': ZERO})
+            e['purchased_big'] += it.cartons
             e['purchase_cost'] += it.line_cost_egp
-        stock = (
-            StockMovement.objects
-            .filter(batch__receipt_item__receipt_id__in=ids, date__lte=p.date_to)
-            .values('batch__receipt_item__receipt_id')
-            .annotate(c=Sum('cartons'), v=Sum('cost_value_egp')).order_by()
-        )
-        for r in stock:
-            e = extras.get(r['batch__receipt_item__receipt_id'])
-            if e:
-                e['remaining_cartons'] += r['c']
-                e['remaining_value'] += r['v']
 
     rows = []
     for key, g in sorted(groups.items(), key=lambda kv: str(kv[1]['label'])):
-        profit = g['revenue'] - g['cost']
+        total_cost = g['cost'] + g['conversion_cost']
+        profit = g['revenue'] - total_cost
         row = {
-            'group': g['label'], 'cartons': g['cartons'], 'weight_kg': g['weight_kg'],
+            'group': g['label'], 'sold_big': g['sold_big'], 'sold_small': g['sold_small'],
             'revenue': money(g['revenue']), 'cost': money(g['cost']),
-            'profit': money(profit), 'percent': percent(profit, g['cost']),
+            'conversion_cost': money(g['conversion_cost']),
+            'profit': money(profit), 'percent': percent(profit, total_cost),
         }
         if p.group_by == 'shipment':
             e = extras.get(key, {})
+            row['purchased_big'] = e.get('purchased_big', 0)
+            row['purchase_cost'] = money(e.get('purchase_cost', ZERO))
+        if p.group_by in BATCH_GROUPS:
             row.update({
-                'purchased_cartons': e.get('purchased_cartons', 0),
-                'purchase_cost': money(e.get('purchase_cost', ZERO)),
-                'remaining_cartons': e.get('remaining_cartons', 0),
-                'remaining_value': money(e.get('remaining_value', ZERO)),
+                'remaining_big': g['remaining_big'], 'remaining_small': g['remaining_small'],
+                'remaining_value': money(g['remaining_value']),
             })
         rows.append(row)
 
     columns = [col('group', GROUP_LABELS[p.group_by])]
     if p.group_by == 'shipment':
-        columns += [col('purchased_cartons', 'كراتين الشحنة', 'number'),
+        columns += [col('purchased_big', 'كراتين الشحنة (3.5 كجم)', 'number'),
                     col('purchase_cost', 'تكلفة الشحنة (جنيه)', 'money')]
     columns += [
-        col('cartons', 'الكراتين المباعة', 'number'), col('weight_kg', 'الوزن المباع (كجم)', 'kg'),
+        col('sold_big', 'المباع (كراتين 3.5 كجم)', 'number'),
+        col('sold_small', 'المباع (كراتين 1 كجم)', 'number'),
         col('revenue', 'إجمالي البيع (جنيه)', 'money'),
         col('cost', 'تكلفة المباع (جنيه)', 'money'),
+        col('conversion_cost', 'تكلفة التحويل (جنيه)', 'money'),
         col('profit', 'الربح (جنيه)', 'money'), col('percent', 'نسبة الربح %', 'percent'),
     ]
-    if p.group_by == 'shipment':
-        columns += [col('remaining_cartons', 'المتبقي (كراتين)', 'number'),
+    if p.group_by in BATCH_GROUPS:
+        columns += [col('remaining_big', 'المتبقي (كراتين 3.5 كجم)', 'number'),
+                    col('remaining_small', 'المتبقي (كراتين 1 كجم)', 'number'),
                     col('remaining_value', 'قيمة المتبقي (جنيه)', 'money')]
     sum_keys = [c['key'] for c in columns[1:] if c['key'] != 'percent']
     totals = total_of(rows, sum_keys)
-    totals['percent'] = percent(totals['profit'], totals['cost'])
+    totals['percent'] = percent(totals['profit'], totals['cost'] + totals['conversion_cost'])
     return build(columns, rows, totals)
-
-# ======================================================================
-# 9) أرصدة الموردين (لحد النهاردة، مش مرتبط بالفترة)
-# ======================================================================
-def supplier_balances(p):
-    rows = [{
-        'supplier': r['name'], 'shipments': r['shipments'],
-        'purchases_sar': r['purchases_sar'], 'purchases_egp': r['purchases_egp'],
-        'paid_sar': r['paid_sar'], 'remaining_sar': r['remaining_sar'],
-    } for r in supplier_totals() if not p.supplier or r['id'] == p.supplier]
-    columns = [
-        col('supplier', 'المورد'), col('shipments', 'عدد الشحنات', 'number'),
-        col('purchases_sar', 'إجمالي المشتريات (ريال)', 'money'),
-        col('purchases_egp', 'المشتريات (جنيه)', 'money'),
-        col('paid_sar', 'المدفوع (ريال)', 'money'),
-        col('remaining_sar', 'المتبقي (ريال)', 'money'),
-    ]
-    return build(columns, rows, total_of(
-        rows, ['shipments', 'purchases_sar', 'purchases_egp', 'paid_sar', 'remaining_sar']))
 
 
 # ======================================================================
@@ -497,15 +543,15 @@ def customer_balances(p):
 # التسجيل والـ Views
 # ======================================================================
 REPORTS = {
-    'stock-by-variety': ('جرد المخزون بالأصناف', 'الرصيد لكل صنف مقارنة بالحد الأدنى', stock_by_variety),
+    'stock-by-variety': ('جرد المخزون بالأصناف', 'الرصيد لكل صنف (كراتين 3.5 كجم و1 كجم)', stock_by_variety),
     'stock-by-batch': ('جرد المخزون بالدفعات', 'الرصيد لكل دفعة', stock_by_batch),
     'receipts': ('تقرير الوارد', 'الشحنات الواردة خلال الفترة', receipts_report),
     'issues': ('تقرير الصادر', 'المبيعات والربح خلال الفترة', issues_report),
+    'conversions': ('تقرير التحويل', 'تحويل كراتين 3.5 كجم إلى 1 كجم', conversions_report),
     'supplier-deliveries': ('سجل تسليمات الموردين', 'ما استلمناه من كل مورد', supplier_deliveries),
-    'supplier-balances': ('أرصدة الموردين', 'المشتريات والمدفوع والمتبقي لكل مورد', supplier_balances),
     'customer-balances': ('أرصدة العملاء', 'المبيعات والمحصّل والمتبقي لكل عميل', customer_balances),
     'movements': ('تقرير سجل الحركات', 'كل حركات المخزن', movements_report),
-    'movement-statement': ('كشف الحركة', 'افتتاحي / وارد / صادر / ختامي', movement_statement),
+    'movement-statement': ('كشف الحركة', 'افتتاحي / وارد / تحويل / صادر / ختامي', movement_statement),
     'profit-loss': ('الأرباح والخسائر', 'الربح ونسبته بالشحنة أو المورد أو العميل أو الصنف', profit_loss),
 }
 
@@ -541,10 +587,16 @@ class ReportSummaryView(APIView):
         p = Params(request)
         qs = base(p)
         period = in_range(qs, p)
+        conv = conversions_in_range(p).aggregate(
+            big=Sum('big_cartons'), small=Sum('small_cartons'), cost=Sum('conversion_cost_egp'))
         return Response({
             'date_from': p.date_from, 'date_to': p.date_to,
             'received': sums(period.filter(movement_type=T.RECEIPT)),
             'issued': sums(period.filter(movement_type=T.ISSUE), negate=True),
+            'converted': {
+                'big_cartons': conv['big'] or 0, 'small_cartons': conv['small'] or 0,
+                'cost_egp': money(conv['cost'] or ZERO),
+            },
             'closing_stock': sums(qs.filter(date__lte=p.date_to)),
         })
 
@@ -569,6 +621,4 @@ class ReportView(APIView):
         if request.query_params.get('export') == 'csv':
             return to_csv(result, f'{report_type}-{p.date_to}.csv')
         return Response(result)
-
-
 
