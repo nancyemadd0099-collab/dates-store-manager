@@ -155,7 +155,7 @@ export default function DashboardLayout({ children }: { children?: ReactNode }) 
               {userMenuOpen && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setUserMenuOpen(false)} />
-                  <div className="absolute bottom-full left-0 z-20 mb-2 w-44 rounded-xl border border-sage-200 bg-white py-1.5 shadow-card animate-scale-in">
+                  <div className="absolute left-0 top-full z-20 mt-2 w-44 rounded-xl border border-sage-200 bg-white py-1.5 shadow-card animate-scale-in">
                     <RouterNavLink
                       to="/account"
                       onClick={() => setUserMenuOpen(false)}
@@ -173,7 +173,11 @@ export default function DashboardLayout({ children }: { children?: ReactNode }) 
           </div>
         </header>
 
-        <main className="px-4 py-6 sm:px-6 lg:px-8">{children ?? <Outlet />}</main>
+        <main className="px-4 py-6 sm:px-6 lg:px-8">
+          <div key={location.pathname} className="animate-fade-in">
+            {children ?? <Outlet />}
+          </div>
+        </main>
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ import DashboardLayout from "@/components/layout/DashboardLayout";
 import LoginPage from "@/pages/LoginPage";
 import ForgotPasswordPage from "@/pages/ForgotPasswordPage";
 import ResetPasswordPage from "@/pages/ResetPasswordPage";
+import DashboardPage from "@/pages/DashboardPage";
 
 function LoadingScreen() {
   return (
@@ -37,7 +38,7 @@ function ProtectedLayout() {
   return (
     <DashboardLayout>
       <Routes>
-        <Route path="/" element={<PlaceholderPage title="الرئيسية" />} />
+        <Route path="/" element={<DashboardPage />} />
         <Route path="/varieties" element={<PlaceholderPage title="أصناف البلح" />} />
         <Route path="/suppliers" element={<PlaceholderPage title="الموردون" />} />
         <Route path="/customers" element={<PlaceholderPage title="العملاء" />} />

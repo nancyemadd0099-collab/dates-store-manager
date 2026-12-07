@@ -1,4 +1,4 @@
-import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseMutationResult } from "@tanstack/react-query";
 import { useQueryClient as useRQQueryClient } from "@tanstack/react-query";
 import type { ListParams } from "@/types";
@@ -130,7 +130,11 @@ export function usePaymentsQuery(params: ListParams) {
   return useQuery({ queryKey: qk.payments(params), queryFn: () => paymentsApi.list(params) });
 }
 export function useDashboardQuery(days: number) {
-  return useQuery({ queryKey: qk.dashboard(days), queryFn: () => dashboardApi.get(days) });
+  return useQuery({
+    queryKey: qk.dashboard(days),
+    queryFn: () => dashboardApi.get(days),
+    placeholderData: keepPreviousData, // الأرقام القديمة تفضل ظاهرة لحد ما الجديدة توصل
+  });
 }
 export function useReportsListQuery() {
   return useQuery({ queryKey: qk.reports(), queryFn: () => reportsApi.list() });
