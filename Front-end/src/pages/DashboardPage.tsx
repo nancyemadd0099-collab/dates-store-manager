@@ -328,7 +328,7 @@ function DashboardBody({ data, fading }: { data: DashboardData; fading: boolean 
           }
         />
         {data.recent_movements.length === 0 ? (
-          <EmptyState title="لا توجد حركات بعد" description="هتظهر هنا أول ما تسجّلي وارد أو صادر أو تحويل" />
+          <EmptyState title="لا توجد حركات بعد" description="هتظهر هنا أول ما يتسجّل وارد أو صادر أو تحويل" />
         ) : (
           <div className="mt-4 overflow-x-auto">
             <table className="table-base">

@@ -187,7 +187,7 @@ function VarietyFormModal({
         <Field
           label="الحد الأدنى للمخزون (كراتين 3.5 كجم)"
           error={errors.min_stock}
-          hint="تنبيه لما رصيد كراتين 3.5 كجم ينزل عنه. سيبيه فاضي للقيمة الافتراضية"
+          hint="تنبيه لما رصيد كراتين 3.5 كجم ينزل عنه. سيبه فاضي للقيمة الافتراضية"
         >
           <TextInput
             type="number"
@@ -407,7 +407,7 @@ export default function VarietiesPage() {
         onRowClick={openEdit}
         emptyIcon={<Trees className="h-7 w-7" />}
         emptyTitle="لا توجد أصناف مطابقة"
-        emptyDescription="جرّب تغيير البحث أو الفلتر، أو أضيفي صنفًا جديدًا"
+        emptyDescription="جرّب تغيير البحث أو الفلتر، أو أضف صنفًا جديدًا"
         emptyAction={
           <Button icon={<Plus className="h-4 w-4" />} onClick={openAdd}>
             إضافة صنف
@@ -420,7 +420,7 @@ export default function VarietiesPage() {
       <ConfirmDialog
         open={!!archiveTarget}
         title="أرشفة الصنف"
-        description={`هيتأرشف صنف «${archiveTarget?.name_ar ?? ''}». مش هيظهر في عمليات الوارد الجديدة، لكن سجله وحركاته القديمة بتفضل محفوظة. تقدري ترجّعيه من التعديل.`}
+        description={`هيتأرشف صنف «${archiveTarget?.name_ar ?? ''}». مش هيظهر في عمليات الوارد الجديدة، لكن سجله وحركاته القديمة بتفضل محفوظة. تقدر ترجّعه من التعديل.`}
         confirmLabel="أرشفة"
         tone="danger"
         onConfirm={confirmArchive}

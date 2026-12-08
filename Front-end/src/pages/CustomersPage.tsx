@@ -255,7 +255,7 @@ export default function CustomersPage() {
     <div>
       <PageHeader
         title="العملاء"
-        description="العملاء والتجار اللي بنبيع لهم. اضغطي على العميل لعرض كشف حسابه"
+        description="العملاء والتجار اللي بنبيع لهم. اضغط على العميل لعرض كشف حسابه"
         action={
           <Button icon={<Plus className="h-4 w-4" />} onClick={openAdd}>
             إضافة عميل
@@ -300,7 +300,7 @@ export default function CustomersPage() {
         onRowClick={(c) => navigate(`/customers/${c.id}`)}
         emptyIcon={<Users className="h-7 w-7" />}
         emptyTitle="لا يوجد عملاء مطابقون"
-        emptyDescription="جرّب تغيير البحث أو الفلتر، أو أضيفي عميلًا جديدًا"
+        emptyDescription="جرّب تغيير البحث أو الفلتر، أو أضف عميلًا جديدًا"
         emptyAction={
           <Button icon={<Plus className="h-4 w-4" />} onClick={openAdd}>
             إضافة عميل

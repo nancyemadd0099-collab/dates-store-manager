@@ -21,16 +21,30 @@ function extractMessage(data: unknown): string | null {
   return null;
 }
 
-/** استخراج أخطاء الحقول: { field: ["msg"] } → { field: "msg" } */
+/** استخراج أخطاء الحقول، بما فيها المتداخلة: { items: [{ masters: ["msg"] }] } → { "items.0.masters": "msg" } */
 export function extractFieldErrors(data: unknown): Record<string, string> {
-  if (!data || typeof data !== "object" || Array.isArray(data)) return {};
-  const obj = data as Record<string, unknown>;
   const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(obj)) {
-    if (key === "detail") continue;
-    const msg = extractMessage(value);
-    if (msg) out[key] = msg;
-  }
+
+  const walk = (value: unknown, path: string) => {
+    if (Array.isArray(value)) {
+      if (value.every((x) => typeof x === "string")) {
+        if (path && value.length) out[path] = value.join("، ");
+        return;
+      }
+      value.forEach((item, i) => walk(item, path ? `${path}.${i}` : String(i)));
+      return;
+    }
+    if (value && typeof value === "object") {
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+        if (!path && k === "detail") continue;
+        walk(v, path ? `${path}.${k}` : k);
+      }
+      return;
+    }
+    if (typeof value === "string" && path) out[path] = value;
+  };
+
+  if (data && typeof data === "object" && !Array.isArray(data)) walk(data, "");
   return out;
 }
 

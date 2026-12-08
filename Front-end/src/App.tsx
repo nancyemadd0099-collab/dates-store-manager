@@ -12,6 +12,8 @@ import SuppliersPage from "@/pages/SuppliersPage";
 import SupplierDetailPage from "@/pages/SupplierDetailPage";
 import CustomersPage from "@/pages/CustomersPage";
 import CustomerDetailPage from "@/pages/CustomerDetailPage";
+import ReceiptsPage from "@/pages/ReceiptsPage";
+import ConversionsPage from "@/pages/ConversionsPage";
 
 function LoadingScreen() {
   return (
@@ -49,8 +51,8 @@ function ProtectedLayout() {
         <Route path="/suppliers/:id" element={<SupplierDetailPage />} />
         <Route path="/customers" element={<CustomersPage />} />
         <Route path="/customers/:id" element={<CustomerDetailPage />} />
-        <Route path="/receipts" element={<PlaceholderPage title="الوارد والاستلام" />} />
-        <Route path="/conversions" element={<PlaceholderPage title="تحويل الكراتين" />} />
+        <Route path="/receipts" element={<ReceiptsPage />} />
+        <Route path="/conversions" element={<ConversionsPage />} />
         <Route path="/issues" element={<PlaceholderPage title="الصادر" />} />
         <Route path="/payments" element={<PlaceholderPage title="تحصيلات العملاء" />} />
         <Route path="/inventory" element={<PlaceholderPage title="رصيد المخزن والدفعات" />} />
