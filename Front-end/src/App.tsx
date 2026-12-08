@@ -7,6 +7,11 @@ import LoginPage from "@/pages/LoginPage";
 import ForgotPasswordPage from "@/pages/ForgotPasswordPage";
 import ResetPasswordPage from "@/pages/ResetPasswordPage";
 import DashboardPage from "@/pages/DashboardPage";
+import VarietiesPage from "@/pages/VarietiesPage";
+import SuppliersPage from "@/pages/SuppliersPage";
+import SupplierDetailPage from "@/pages/SupplierDetailPage";
+import CustomersPage from "@/pages/CustomersPage";
+import CustomerDetailPage from "@/pages/CustomerDetailPage";
 
 function LoadingScreen() {
   return (
@@ -39,9 +44,11 @@ function ProtectedLayout() {
     <DashboardLayout>
       <Routes>
         <Route path="/" element={<DashboardPage />} />
-        <Route path="/varieties" element={<PlaceholderPage title="أصناف البلح" />} />
-        <Route path="/suppliers" element={<PlaceholderPage title="الموردون" />} />
-        <Route path="/customers" element={<PlaceholderPage title="العملاء" />} />
+        <Route path="/varieties" element={<VarietiesPage />} />
+        <Route path="/suppliers" element={<SuppliersPage />} />
+        <Route path="/suppliers/:id" element={<SupplierDetailPage />} />
+        <Route path="/customers" element={<CustomersPage />} />
+        <Route path="/customers/:id" element={<CustomerDetailPage />} />
         <Route path="/receipts" element={<PlaceholderPage title="الوارد والاستلام" />} />
         <Route path="/conversions" element={<PlaceholderPage title="تحويل الكراتين" />} />
         <Route path="/issues" element={<PlaceholderPage title="الصادر" />} />

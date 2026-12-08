@@ -1,6 +1,11 @@
-import { QueryClient, keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  QueryClient,
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type { UseMutationResult } from "@tanstack/react-query";
-import { useQueryClient as useRQQueryClient } from "@tanstack/react-query";
 import type { ListParams } from "@/types";
 import {
   varietiesApi,
@@ -57,12 +62,15 @@ export const qk = {
   activity: (p?: ListParams) => ["activity", p ?? {}] as const,
 };
 
-/**
- * إبطال الاستعلامات المرتبطة بعد أي إنشاء/تعديل/حذف:
- * أي حركة تؤثر على المخزن → dashboard + batches + movements
- */
-export function useInvalidateStock(): (keys?: string[][]) => Promise<void> {
-  const qc = useRQQueryClient();
+/** بعد أي حفظ/تعديل/حذف: نحدّث كل البيانات المعروضة عشان الأرقام تفضل متطابقة في كل الشاشات */
+export function useInvalidateAll(): () => Promise<void> {
+  const qc = useQueryClient();
+  return () => qc.invalidateQueries();
+}
+
+/** أي حركة تؤثر على المخزن → الداشبورد + الدفعات + الحركات + التقارير + حسابات العملاء */
+export function useInvalidateStock(): () => Promise<void> {
+  const qc = useQueryClient();
   return async () => {
     await Promise.all([
       qc.invalidateQueries({ queryKey: ["dashboard"] }),
@@ -77,21 +85,34 @@ export function useInvalidateStock(): (keys?: string[][]) => Promise<void> {
 }
 
 // ---------- هوكس الاستعلام ----------
+// القوايم بتستخدم keepPreviousData: الجدول القديم يفضل ظاهر لحد ما الصفحة الجديدة توصل.
 
 export function useVarietiesQuery(params: ListParams) {
-  return useQuery({ queryKey: qk.varieties(params), queryFn: () => varietiesApi.list(params) });
+  return useQuery({
+    queryKey: qk.varieties(params),
+    queryFn: () => varietiesApi.list(params),
+    placeholderData: keepPreviousData,
+  });
 }
 export function useVarietyQuery(id: number) {
   return useQuery({ queryKey: qk.variety(id), queryFn: () => varietiesApi.get(id), enabled: !!id });
 }
 export function useSuppliersQuery(params: ListParams) {
-  return useQuery({ queryKey: qk.suppliers(params), queryFn: () => suppliersApi.list(params) });
+  return useQuery({
+    queryKey: qk.suppliers(params),
+    queryFn: () => suppliersApi.list(params),
+    placeholderData: keepPreviousData,
+  });
 }
 export function useSupplierQuery(id: number) {
   return useQuery({ queryKey: qk.supplier(id), queryFn: () => suppliersApi.get(id), enabled: !!id });
 }
 export function useCustomersQuery(params: ListParams) {
-  return useQuery({ queryKey: qk.customers(params), queryFn: () => customersApi.list(params) });
+  return useQuery({
+    queryKey: qk.customers(params),
+    queryFn: () => customersApi.list(params),
+    placeholderData: keepPreviousData,
+  });
 }
 export function useCustomerQuery(id: number) {
   return useQuery({ queryKey: qk.customer(id), queryFn: () => customersApi.get(id), enabled: !!id });
@@ -103,31 +124,55 @@ export function useCustomerAccountQuery(id: number) {
   return useQuery({ queryKey: qk.customerAccount(id), queryFn: () => customersApi.account(id), enabled: !!id });
 }
 export function useReceiptsQuery(params: ListParams) {
-  return useQuery({ queryKey: qk.receipts(params), queryFn: () => receiptsApi.list(params) });
+  return useQuery({
+    queryKey: qk.receipts(params),
+    queryFn: () => receiptsApi.list(params),
+    placeholderData: keepPreviousData,
+  });
 }
 export function useReceiptQuery(id: number) {
   return useQuery({ queryKey: qk.receipt(id), queryFn: () => receiptsApi.get(id), enabled: !!id });
 }
 export function useConversionsQuery(params: ListParams) {
-  return useQuery({ queryKey: qk.conversions(params), queryFn: () => conversionsApi.list(params) });
+  return useQuery({
+    queryKey: qk.conversions(params),
+    queryFn: () => conversionsApi.list(params),
+    placeholderData: keepPreviousData,
+  });
 }
 export function useIssuesQuery(params: ListParams) {
-  return useQuery({ queryKey: qk.issues(params), queryFn: () => issuesApi.list(params) });
+  return useQuery({
+    queryKey: qk.issues(params),
+    queryFn: () => issuesApi.list(params),
+    placeholderData: keepPreviousData,
+  });
 }
 export function useIssueQuery(id: number) {
   return useQuery({ queryKey: qk.issue(id), queryFn: () => issuesApi.get(id), enabled: !!id });
 }
 export function useBatchesQuery(params: ListParams) {
-  return useQuery({ queryKey: qk.batches(params), queryFn: () => batchesApi.list(params) });
+  return useQuery({
+    queryKey: qk.batches(params),
+    queryFn: () => batchesApi.list(params),
+    placeholderData: keepPreviousData,
+  });
 }
 export function useBatchesSummaryQuery() {
   return useQuery({ queryKey: qk.batchesSummary(), queryFn: () => batchesApi.summary() });
 }
 export function useMovementsQuery(params: ListParams) {
-  return useQuery({ queryKey: qk.movements(params), queryFn: () => movementsApi.list(params) });
+  return useQuery({
+    queryKey: qk.movements(params),
+    queryFn: () => movementsApi.list(params),
+    placeholderData: keepPreviousData,
+  });
 }
 export function usePaymentsQuery(params: ListParams) {
-  return useQuery({ queryKey: qk.payments(params), queryFn: () => paymentsApi.list(params) });
+  return useQuery({
+    queryKey: qk.payments(params),
+    queryFn: () => paymentsApi.list(params),
+    placeholderData: keepPreviousData,
+  });
 }
 export function useDashboardQuery(days: number) {
   return useQuery({
@@ -140,16 +185,29 @@ export function useReportsListQuery() {
   return useQuery({ queryKey: qk.reports(), queryFn: () => reportsApi.list() });
 }
 export function useReportQuery(key: string, params: ListParams) {
-  return useQuery({ queryKey: qk.report(key, params), queryFn: () => reportsApi.get(key, params), enabled: !!key });
+  return useQuery({
+    queryKey: qk.report(key, params),
+    queryFn: () => reportsApi.get(key, params),
+    enabled: !!key,
+    placeholderData: keepPreviousData,
+  });
 }
 export function useSettingsQuery() {
   return useQuery({ queryKey: qk.settings(), queryFn: () => settingsApi.get() });
 }
 export function useUsersQuery(params: ListParams) {
-  return useQuery({ queryKey: qk.users(params), queryFn: () => usersApi.list(params) });
+  return useQuery({
+    queryKey: qk.users(params),
+    queryFn: () => usersApi.list(params),
+    placeholderData: keepPreviousData,
+  });
 }
 export function useActivityQuery(params: ListParams) {
-  return useQuery({ queryKey: qk.activity(params), queryFn: () => activityApi.list(params) });
+  return useQuery({
+    queryKey: qk.activity(params),
+    queryFn: () => activityApi.list(params),
+    placeholderData: keepPreviousData,
+  });
 }
 
 /** هوك عام للعمليات (create/update/delete) */
