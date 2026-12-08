@@ -14,6 +14,8 @@ import CustomersPage from "@/pages/CustomersPage";
 import CustomerDetailPage from "@/pages/CustomerDetailPage";
 import ReceiptsPage from "@/pages/ReceiptsPage";
 import ConversionsPage from "@/pages/ConversionsPage";
+import IssuesPage from "@/pages/IssuesPage";
+import PaymentsPage from "@/pages/PaymentsPage";
 
 function LoadingScreen() {
   return (
@@ -53,8 +55,8 @@ function ProtectedLayout() {
         <Route path="/customers/:id" element={<CustomerDetailPage />} />
         <Route path="/receipts" element={<ReceiptsPage />} />
         <Route path="/conversions" element={<ConversionsPage />} />
-        <Route path="/issues" element={<PlaceholderPage title="الصادر" />} />
-        <Route path="/payments" element={<PlaceholderPage title="تحصيلات العملاء" />} />
+        <Route path="/issues" element={<IssuesPage />} />
+        <Route path="/payments" element={<PaymentsPage />} />
         <Route path="/inventory" element={<PlaceholderPage title="رصيد المخزن والدفعات" />} />
         <Route path="/movements" element={<PlaceholderPage title="سجل الحركات" />} />
         <Route path="/reports" element={<PlaceholderPage title="التقارير" />} />
