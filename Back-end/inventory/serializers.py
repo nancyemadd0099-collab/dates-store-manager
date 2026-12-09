@@ -218,19 +218,25 @@ class IssueSerializer(serializers.ModelSerializer):
     total_big_cartons = serializers.IntegerField(read_only=True)
     total_small_cartons = serializers.IntegerField(read_only=True)
     total_revenue = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
+    # المدفوع وقت البيع: بيتسجل تلقائي كتحصيل مربوط بالعملية. والباقي بيتحسب
+    paid_amount = serializers.DecimalField(
+        max_digits=14, decimal_places=2, min_value=Decimal('0'), required=False)
+    total_paid = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
+    remaining = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
     profit = serializers.SerializerMethodField()
 
     class Meta:
         model = Issue
         fields = (
             'id', 'reference', 'date', 'customer', 'customer_name', 'notes', 'items',
-            'total_big_cartons', 'total_small_cartons', 'total_revenue', 'profit',
+            'total_big_cartons', 'total_small_cartons', 'total_revenue',
+            'paid_amount', 'total_paid', 'remaining', 'profit',
             'created_by', 'created_by_name',
         )
         read_only_fields = ('id', 'reference', 'created_by')
 
     def get_profit(self, obj):
-        """الربح بالجنيه = الإيراد − تكلفة المباع (تكلفة التحويل بتتخصم في تقرير الأرباح)"""
+        """الربح بالجنيه = الإيراد − التكلفة (تكلفة التحويل بتتخصم في الداشبورد وتقرير الأرباح)"""
         items = list(obj.items.all())
         revenue = sum((i.line_revenue for i in items), Decimal('0'))
         cost = sum((i.cost_egp for i in items), Decimal('0'))
@@ -262,7 +268,6 @@ class IssueSerializer(serializers.ModelSerializer):
                 for i in instance.items.all()
             ]
         return save_issue(self.context['request'].user, validated_data, instance)
-
 
 # ------------------------------------------------------------ الحركات
 class StockMovementSerializer(serializers.ModelSerializer):
@@ -301,13 +306,18 @@ class CustomerPaymentSerializer(serializers.ModelSerializer):
     created_by_name = serializers.CharField(source='created_by.display_name', read_only=True)
     allocated_amount = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
     unallocated_amount = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+    # لو التحصيل اتسجّل تلقائي من عملية بيع (المدفوع وقت البيع)
+    source_issue = serializers.IntegerField(source='source_issue_id', read_only=True)
+    source_issue_reference = serializers.CharField(
+        source='source_issue.reference', read_only=True, default='')
 
     class Meta:
         model = CustomerPayment
         fields = (
             'id', 'customer', 'customer_name', 'date', 'amount', 'method',
             'method_display', 'notes', 'allocations', 'allocated_amount',
-            'unallocated_amount', 'created_by', 'created_by_name',
+            'unallocated_amount', 'source_issue', 'source_issue_reference',
+            'created_by', 'created_by_name',
         )
         read_only_fields = ('id', 'created_by')
 
@@ -315,13 +325,14 @@ class CustomerPaymentSerializer(serializers.ModelSerializer):
         return save_customer_payment(self.context['request'].user, validated_data)
 
     def update(self, instance, validated_data):
+        if instance.source_issue_id:
+            raise serializers.ValidationError(
+                'هذا التحصيل اتسجّل تلقائي من عملية البيع. عدّل المدفوع من عملية البيع نفسها')
         if 'allocations' not in validated_data:
             validated_data['allocations'] = [
                 {'issue': a.issue, 'amount': a.amount} for a in instance.allocations.all()
             ]
         return save_customer_payment(self.context['request'].user, validated_data, instance)
-
-
 # ------------------------------------------------------------ الإعدادات
 class AppSettingsSerializer(serializers.ModelSerializer):
     cartons_per_master = serializers.SerializerMethodField()

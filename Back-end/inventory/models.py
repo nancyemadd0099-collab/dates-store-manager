@@ -469,6 +469,22 @@ class Issue(models.Model):
         """إجمالي البيع بالجنيه"""
         return sum((i.line_revenue for i in self.items.all()), Decimal('0'))
 
+    @property
+    def paid_amount(self):
+        """المدفوع وقت البيع (التحصيل التلقائي المربوط بالعملية)"""
+        payment = getattr(self, 'sale_payment', None)
+        return payment.amount if payment else Decimal('0')
+
+    @property
+    def total_paid(self):
+        """كل المدفوع على العملية (التلقائي + أي تحصيلات تانية اتوزعت عليها)"""
+        return sum((a.amount for a in self.payment_allocations.all()), Decimal('0'))
+
+    @property
+    def remaining(self):
+        """الباقي على العميل = السعر النهائي − المدفوع"""
+        return self.total_revenue - self.total_paid
+
 
 class IssueItem(models.Model):
     """بند بيع: دفعة + كراتين 3.5 كجم وسعرها + كراتين 1 كجم وسعرها (بالجنيه)"""
@@ -541,6 +557,12 @@ class CustomerPayment(models.Model):
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         related_name='customer_payments',
+    )
+    # لو التحصيل ده اتسجّل تلقائي من عملية بيع (المدفوع وقت البيع): رقم العملية.
+    # التحصيلات دي بتتعدّل وتتمسح من عملية البيع نفسها
+    source_issue = models.OneToOneField(
+        Issue, on_delete=models.CASCADE, null=True, blank=True,
+        editable=False, related_name='sale_payment',
     )
 
     class Meta:

@@ -199,6 +199,9 @@ export interface Issue {
   total_big_cartons: number;
   total_small_cartons: number;
   total_revenue: Decimal;
+  paid_amount: Decimal; // المدفوع وقت البيع
+  total_paid: Decimal; // كل المدفوع على العملية
+  remaining: Decimal; // الباقي على العميل
   profit: IssueProfit;
   created_by: number;
   created_by_name: string;
@@ -218,6 +221,7 @@ export interface IssueWrite {
   date: string;
   customer: number;
   notes?: string;
+  paid_amount?: string | number;
   items: IssueItemWrite[];
 }
 
@@ -263,6 +267,8 @@ export interface CustomerPayment {
   allocations: PaymentAllocation[];
   allocated_amount: Decimal;
   unallocated_amount: Decimal;
+  source_issue: number | null; // لو اتسجّل تلقائي من عملية بيع
+  source_issue_reference: string;
   created_by: number;
   created_by_name: string;
 }

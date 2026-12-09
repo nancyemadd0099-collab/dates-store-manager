@@ -72,6 +72,7 @@ export const suppliersApi = {
   get: (id: number) => api.get<Supplier>(`/suppliers/${id}/`).then((r) => r.data),
   create: (payload: Partial<Supplier>) => api.post<Supplier>("/suppliers/", payload).then((r) => r.data),
   update: (id: number, payload: Partial<Supplier>) => api.patch<Supplier>(`/suppliers/${id}/`, payload).then((r) => r.data),
+  remove: (id: number) => api.delete(`/suppliers/${id}/`),
 };
 
 // ---------- العملاء ----------
@@ -80,6 +81,7 @@ export const customersApi = {
   get: (id: number) => api.get<Customer>(`/customers/${id}/`).then((r) => r.data),
   create: (payload: Partial<Customer>) => api.post<Customer>("/customers/", payload).then((r) => r.data),
   update: (id: number, payload: Partial<Customer>) => api.patch<Customer>(`/customers/${id}/`, payload).then((r) => r.data),
+  remove: (id: number) => api.delete(`/customers/${id}/`),
   balances: () => api.get<CustomerBalance[]>("/customers/balances/").then((r) => r.data),
   account: (id: number) => api.get<CustomerAccount>(`/customers/${id}/account/`).then((r) => r.data),
 };

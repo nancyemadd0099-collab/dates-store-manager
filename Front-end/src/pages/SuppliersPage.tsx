@@ -14,6 +14,7 @@ import { toast } from '@/components/ui/Toast';
 import { useDebounce } from '@/lib/useDebounce';
 import { SUPPLIER_TYPE_LABEL } from '@/lib/format';
 import type { Supplier, SupplierType } from '@/types';
+import DeleteAction from '@/components/ui/DeleteAction';
 
 const PAGE_SIZE = 10;
 const TYPES: SupplierType[] = ['company', 'farm', 'individual'];
@@ -294,6 +295,12 @@ export default function SuppliersPage() {
           >
             <Pencil className="h-4 w-4" />
           </button>
+          <DeleteAction
+              title="حذف المورّد نهائيًا"
+              description={`هيتم حذف المورّد «${s.name}» نهائيًا. الحذف بيشتغل بس لو مفيش أي شحنة اتسجّلت معاه، وإلا اجعله غير نشط من التعديل بدلًا من الحذف.`}
+              successMessage="تم حذف المورّد"
+              onDelete={() => suppliersApi.remove(s.id)}
+          />
         </div>
       ),
     },

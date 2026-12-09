@@ -349,6 +349,7 @@ function PaymentViewModal({
   onDelete: (p: CustomerPayment) => void;
 }) {
   if (!payment) return null;
+  const auto = !!payment.source_issue;
   return (
     <Modal
       open
@@ -361,16 +362,29 @@ function PaymentViewModal({
           <Button variant="secondary" onClick={onClose}>
             إغلاق
           </Button>
-          <Button variant="secondary" icon={<Pencil className="h-4 w-4" />} onClick={() => onEdit(payment)}>
-            تعديل
-          </Button>
-          <Button variant="danger" icon={<Trash2 className="h-4 w-4" />} onClick={() => onDelete(payment)}>
-            حذف
-          </Button>
+          {!auto && (
+            <>
+              <Button variant="secondary" icon={<Pencil className="h-4 w-4" />} onClick={() => onEdit(payment)}>
+                تعديل
+              </Button>
+              <Button variant="danger" icon={<Trash2 className="h-4 w-4" />} onClick={() => onDelete(payment)}>
+                حذف
+              </Button>
+            </>
+          )}
         </>
       }
     >
       <div className="space-y-4">
+        {auto && (
+          <div className="rounded-lg border border-gold-200 bg-gold-50 px-3.5 py-2.5 text-xs text-gold-800">
+            التحصيل ده اتسجّل تلقائي من عملية البيع{' '}
+            <span className="font-mono font-semibold" dir="ltr">
+              {payment.source_issue_reference}
+            </span>
+            . لتعديله أو حذفه، عدّل المدفوع من عملية البيع نفسها.
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-3">
           {[
             ['المبلغ', formatMoney(payment.amount)],
@@ -486,7 +500,20 @@ export default function PaymentsPage() {
 
   const columns: Column<CustomerPayment>[] = [
     { key: 'date', header: 'التاريخ', render: (p) => <span className="text-xs text-sage-600">{formatDate(p.date)}</span> },
-    { key: 'customer', header: 'العميل', render: (p) => <span className="font-medium">{p.customer_name}</span> },
+        {
+      key: 'customer',
+      header: 'العميل',
+      render: (p) => (
+        <div>
+          <p className="font-medium">{p.customer_name}</p>
+          {p.source_issue && (
+            <Badge tone="gold" size="sm">
+              مدفوع وقت البيع <span dir="ltr">{p.source_issue_reference}</span>
+            </Badge>
+          )}
+        </div>
+      ),
+    },
     {
       key: 'amount',
       header: 'المبلغ',
@@ -541,28 +568,33 @@ export default function PaymentsPage() {
           >
             <Eye className="h-4 w-4" />
           </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              openEdit(p);
-            }}
-            className="rounded-md p-1.5 text-sage-500 hover:bg-sage-100 hover:text-palm-700"
-            title="تعديل"
-            aria-label="تعديل"
-          >
-            <Pencil className="h-4 w-4" />
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              askDelete(p);
-            }}
-            className="rounded-md p-1.5 text-sage-500 hover:bg-red-50 hover:text-red-600"
-            title="حذف"
-            aria-label="حذف"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
+          {/* التحصيل التلقائي (المدفوع وقت البيع) بيتعدّل ويتمسح من عملية البيع نفسها */}
+          {!p.source_issue && (
+            <>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openEdit(p);
+                }}
+                className="rounded-md p-1.5 text-sage-500 hover:bg-sage-100 hover:text-palm-700"
+                title="تعديل"
+                aria-label="تعديل"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  askDelete(p);
+                }}
+                className="rounded-md p-1.5 text-sage-500 hover:bg-red-50 hover:text-red-600"
+                title="حذف"
+                aria-label="حذف"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </>
+          )}
         </div>
       ),
     },

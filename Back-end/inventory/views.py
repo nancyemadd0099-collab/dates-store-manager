@@ -8,6 +8,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.exceptions import ValidationError
 
 from .filtersets import StockMovementFilter
 from .ledger import customer_account, customer_totals
@@ -22,7 +23,8 @@ from .serializers import (
     StockMovementSerializer, SupplierSerializer,
 )
 from .services import (
-    delete_conversion, delete_customer_payment, delete_issue, delete_receipt,
+    delete_conversion, delete_customer, delete_customer_payment, delete_issue,
+    delete_receipt, delete_supplier,
 )
 
 BACKENDS = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
@@ -64,7 +66,10 @@ class SupplierViewSet(viewsets.ModelViewSet):
     filterset_fields = ['supplier_type', 'country', 'is_active']
     search_fields = ['name', 'contact_person', 'phone']
     ordering_fields = ['name', 'created_at']
-    http_method_names = ['get', 'post', 'put', 'patch', 'head', 'options']
+    http_method_names = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options']
+
+    def perform_destroy(self, instance):
+        delete_supplier(self.request.user, instance)   # بيترفض لو عليه شحنات
 
 
 class CustomerViewSet(viewsets.ModelViewSet):
@@ -74,7 +79,10 @@ class CustomerViewSet(viewsets.ModelViewSet):
     filterset_fields = ['is_active']
     search_fields = ['name', 'phone']
     ordering_fields = ['name', 'created_at']
-    http_method_names = ['get', 'post', 'put', 'patch', 'head', 'options']
+    http_method_names = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options']
+
+    def perform_destroy(self, instance):
+        delete_customer(self.request.user, instance)   # بيترفض لو عليه مبيعات أو تحصيلات
 
     @action(detail=False, methods=['get'])
     def balances(self, request):
@@ -85,7 +93,6 @@ class CustomerViewSet(viewsets.ModelViewSet):
     def account(self, request, pk=None):
         """كشف حساب عميل: الفواتير والتحصيلات والرصيد الجاري"""
         return Response(customer_account(self.get_object()))
-
 
 # ------------------------------------------------------------ الوارد
 class ReceiptViewSet(viewsets.ModelViewSet):
@@ -122,8 +129,8 @@ class ConversionViewSet(viewsets.ModelViewSet):
 # ------------------------------------------------------------ الصادر
 class IssueViewSet(viewsets.ModelViewSet):
     queryset = (
-        Issue.objects.select_related('customer', 'created_by')
-        .prefetch_related('items__batch__variety')
+        Issue.objects.select_related('customer', 'created_by', 'sale_payment')
+        .prefetch_related('items__batch__variety', 'payment_allocations')
     )
     serializer_class = IssueSerializer
     filter_backends = BACKENDS
@@ -133,7 +140,6 @@ class IssueViewSet(viewsets.ModelViewSet):
 
     def perform_destroy(self, instance):
         delete_issue(self.request.user, instance)
-
 
 # ------------------------------------------------------------ الدفعات والرصيد
 class BatchViewSet(viewsets.ReadOnlyModelViewSet):
@@ -188,9 +194,8 @@ class StockMovementViewSet(viewsets.ReadOnlyModelViewSet):
 
 # ------------------------------------------------------------ تحصيلات العملاء
 class CustomerPaymentViewSet(viewsets.ModelViewSet):
-    """أي مستخدم يسجّل تحصيل، والتعديل والحذف لمدير النظام فقط"""
     queryset = (
-        CustomerPayment.objects.select_related('customer', 'created_by')
+        CustomerPayment.objects.select_related('customer', 'created_by', 'source_issue')
         .prefetch_related('allocations__issue')
     )
     serializer_class = CustomerPaymentSerializer
@@ -200,5 +205,8 @@ class CustomerPaymentViewSet(viewsets.ModelViewSet):
     ordering_fields = ['date', 'amount']
 
     def perform_destroy(self, instance):
+        if instance.source_issue_id:
+            raise ValidationError(
+                'هذا التحصيل اتسجّل تلقائي من عملية البيع. عدّل أو احذف المدفوع من عملية البيع نفسها')
         delete_customer_payment(self.request.user, instance)
 

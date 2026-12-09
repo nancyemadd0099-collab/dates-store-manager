@@ -2,16 +2,17 @@ from collections import defaultdict
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import ProtectedError, Sum
 from rest_framework.exceptions import ValidationError
 
 from accounts.activity import log_activity
 
-from .models import (
-    Batch, Conversion, CustomerPayment, CustomerPaymentAllocation, DateVariety,
-    Issue, IssueItem, Receipt, ReceiptItem, StockMovement,
-)
 from .constants import CARTONS_PER_MASTER
+from .models import (
+    Batch, Conversion, Customer, CustomerPayment, CustomerPaymentAllocation,
+    DateVariety, Issue, IssueItem, PaymentMethod, Receipt, ReceiptItem,
+    StockMovement, Supplier,
+)
 
 T = StockMovement.MovementType
 TWO_PLACES = Decimal('0.01')
@@ -58,6 +59,31 @@ def lock_batches(batch_ids):
         b.pk: b for b in
         Batch.objects.select_for_update().filter(pk__in=set(batch_ids)).order_by('pk')
     }
+
+
+# ======================================================================
+# الموردون والعملاء (الحذف النهائي لو مفيش أي تعامل معاهم)
+# ======================================================================
+@transaction.atomic
+def delete_supplier(user, supplier):
+    name = supplier.name
+    try:
+        supplier.delete()
+    except ProtectedError:
+        raise ValidationError(
+            'لا يمكن حذف هذا المورّد لأنه مسجّل عليه شحنات. اجعله غير نشط بدلًا من الحذف')
+    log_activity(user, 'delete', 'supplier', '', f'حذف المورّد {name}')
+
+
+@transaction.atomic
+def delete_customer(user, customer):
+    name = customer.name
+    try:
+        customer.delete()
+    except ProtectedError:
+        raise ValidationError(
+            'لا يمكن حذف هذا العميل لأنه مسجّل عليه مبيعات أو تحصيلات. اجعله غير نشط بدلًا من الحذف')
+    log_activity(user, 'delete', 'customer', '', f'حذف العميل {name}')
 
 
 # ======================================================================
@@ -198,6 +224,38 @@ def delete_conversion(user, conversion):
 # ======================================================================
 # الصادر
 # ======================================================================
+def _sync_sale_payment(user, issue, paid):
+    """
+    التحصيل التلقائي المربوط بعملية البيع (المبلغ المدفوع وقت البيع).
+    paid=None ← سيبه زي ما هو (في التعديل لما المدفوع ما يتبعتش).
+    paid=0 ← يتمسح التحصيل التلقائي لو موجود.
+    """
+    sale = CustomerPayment.objects.select_for_update().filter(source_issue=issue).first()
+    if paid is None:
+        paid = sale.amount if sale else Decimal('0')
+    if paid > issue.total_revenue:
+        raise ValidationError('المبلغ المدفوع أكبر من السعر النهائي للعملية')
+
+    if paid <= 0:
+        if sale:
+            sale.delete()   # توزيعه بيتمسح معاه
+        return
+
+    if sale is None:
+        sale = CustomerPayment.objects.create(
+            customer=issue.customer, date=issue.date, amount=paid,
+            method=PaymentMethod.CASH, notes=f'مدفوع وقت البيع {issue.reference}',
+            created_by=user, source_issue=issue,
+        )
+    else:
+        sale.customer = issue.customer
+        sale.date = issue.date
+        sale.amount = paid
+        sale.save()
+        sale.allocations.all().delete()
+    CustomerPaymentAllocation.objects.create(payment=sale, issue=issue, amount=paid)
+
+
 @transaction.atomic
 def save_issue(user, data, instance=None):
     """
@@ -206,6 +264,7 @@ def save_issue(user, data, instance=None):
     """
     data = dict(data)
     items = data.pop('items')
+    paid = data.pop('paid_amount', None)   # المدفوع وقت البيع (اختياري)
 
     if instance is None:
         issue = Issue.objects.create(created_by=user, **data)
@@ -250,6 +309,9 @@ def save_issue(user, data, instance=None):
             created_by=issue.created_by,
         )
 
+    # 4) المدفوع وقت البيع ← تحصيل تلقائي مربوط بالعملية (بيظهر في تحصيلات العملاء)
+    _sync_sale_payment(user, issue, paid)
+
     if instance is not None:
         allocs = list(issue.payment_allocations.select_related('payment'))
         if any(a.payment.customer_id != issue.customer_id for a in allocs):
@@ -267,11 +329,14 @@ def save_issue(user, data, instance=None):
 @transaction.atomic
 def delete_issue(user, issue):
     issue = Issue.objects.select_for_update().get(pk=issue.pk)
-    if issue.payment_allocations.exists():
+    # التحصيل التلقائي (المدفوع وقت البيع) بيتمسح مع العملية. أي تحصيلات تانية بتمنع الحذف
+    others = issue.payment_allocations.exclude(payment__source_issue=issue)
+    if others.exists():
         raise ValidationError(
             'لا يمكن حذف هذه العملية لأن عليها تحصيلات مربوطة. عدّل أو احذف التحصيلات أولًا')
     reference = issue.reference
     StockMovement.objects.filter(reference=reference, movement_type=T.ISSUE).delete()
+    CustomerPayment.objects.filter(source_issue=issue).delete()
     issue.delete()   # البنود بتتمسح معاها، والكراتين بترجع للمخزن
     log_activity(user, 'delete', 'issue', reference, f'حذف عملية بيع {reference}')
 
@@ -333,4 +398,3 @@ def delete_customer_payment(user, payment):
     payment.delete()   # توزيعه بيتمسح معاه، والمتبقي على الفواتير بيرجع
     log_activity(user, 'delete', 'customer_payment', '',
                  f'حذف تحصيل {amount} جنيه من العميل {name}')
-

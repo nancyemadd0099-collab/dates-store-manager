@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, Pencil, Plus, Search, Users } from 'lucide-react';
 import { useApiMutation, useCustomerBalancesQuery, useCustomersQuery, useInvalidateAll } from '@/api/hooks';
-import { customersApi, handleMutationError } from '@/api/resources';
+import { customersApi, handleMutationError, suppliersApi } from '@/api/resources';
 import PageHeader from '@/components/ui/PageHeader';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
@@ -14,6 +14,7 @@ import { toast } from '@/components/ui/Toast';
 import { useDebounce } from '@/lib/useDebounce';
 import { formatMoney, num } from '@/lib/format';
 import type { Customer, CustomerBalance } from '@/types';
+import DeleteAction from '@/components/ui/DeleteAction';
 
 const PAGE_SIZE = 10;
 
@@ -246,6 +247,12 @@ export default function CustomersPage() {
           >
             <Pencil className="h-4 w-4" />
           </button>
+          <DeleteAction
+              title="حذف العميل نهائيًا"
+              description={`هيتم حذف العميل «${c.name}» نهائيًا. الحذف بيشتغل بس لو مفيش أي مبيعات أو تحصيلات اتسجّلت معاه، وإلا اجعله غير نشط من التعديل بدلًا من الحذف.`}
+              successMessage="تم حذف العميل"
+              onDelete={() => customersApi.remove(c.id)}
+            />
         </div>
       ),
     },

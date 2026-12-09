@@ -14,7 +14,7 @@ import type { Column } from '@/components/ui/DataTable';
 import { Field, Select, TextInput, Textarea } from '@/components/ui/Field';
 import { toast } from '@/components/ui/Toast';
 import { useDebounce } from '@/lib/useDebounce';
-import { formatDate, formatMoney, formatNumber, formatPercent, num, todayISO } from '@/lib/format';
+import { formatDate, formatMoney, formatNumber, num, todayISO } from '@/lib/format';
 import type { Batch, Issue, IssueItem, IssueWrite } from '@/types';
 
 const PAGE_SIZE = 10;
@@ -23,6 +23,7 @@ interface HeaderForm {
   date: string;
   customer: string;
   notes: string;
+  paid: string; // المدفوع وقت البيع
 }
 
 interface ItemForm {
@@ -67,7 +68,7 @@ function IssueFormModal({
   const customersQ = useCustomerOptions(true);
   const varietiesQ = useVarietyOptions(true);
 
-  const [header, setHeader] = useState<HeaderForm>({ date: '', customer: '', notes: '' });
+  const [header, setHeader] = useState<HeaderForm>({ date: '', customer: '', notes: '', paid: '' });
   const [items, setItems] = useState<ItemForm[]>([newItem()]);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -139,7 +140,13 @@ function IssueFormModal({
   useEffect(() => {
     if (!open) return;
     if (editing) {
-      setHeader({ date: editing.date, customer: String(editing.customer), notes: editing.notes });
+      const paid = num(editing.paid_amount);
+      setHeader({
+        date: editing.date,
+        customer: String(editing.customer),
+        notes: editing.notes,
+        paid: paid ? String(paid) : '',
+      });
       setItems(
         editing.items.map((i) => ({
           key: ++itemKey,
@@ -152,7 +159,7 @@ function IssueFormModal({
         })),
       );
     } else {
-      setHeader({ date: todayISO(), customer: '', notes: '' });
+      setHeader({ date: todayISO(), customer: '', notes: '', paid: '' });
       setItems([newItem()]);
     }
     setErrors({});
@@ -174,6 +181,11 @@ function IssueFormModal({
     { big: 0, small: 0, total: 0 },
   );
 
+  // المدفوع والباقي. في التعديل: أي تحصيلات تانية اتسجّلت على العملية من صفحة التحصيلات بتتحسب في الباقي
+  const otherPaid = editing ? Math.max(0, num(editing.total_paid) - num(editing.paid_amount)) : 0;
+  const paid = num(header.paid);
+  const remaining = totals.total - paid - otherPaid;
+
   function validate() {
     const errs: Record<string, string> = {};
     const put = (key: string, msg: string) => {
@@ -181,6 +193,9 @@ function IssueFormModal({
     };
     if (!header.date) errs.date = 'التاريخ مطلوب';
     if (!header.customer) errs.customer = 'العميل مطلوب';
+
+    if (header.paid !== '' && paid < 0) errs.paid_amount = 'المبلغ المدفوع لا يمكن أن يكون سالبًا';
+    else if (paid + otherPaid > totals.total + 0.005) errs.paid_amount = 'المبلغ المدفوع أكبر من السعر النهائي';
 
     const used = new Map<number, { big: number; small: number }>();
     items.forEach((it, i) => {
@@ -223,6 +238,7 @@ function IssueFormModal({
     const body: Partial<IssueWrite> = {
       date: header.date,
       notes: header.notes.trim(),
+      paid_amount: header.paid === '' ? '0' : header.paid,
       items: items.map((it) => ({
         batch: Number(it.batch),
         big_cartons: Number(it.big) || 0,
@@ -441,6 +457,45 @@ function IssueFormModal({
           </div>
         </div>
 
+        {/* المدفوع والباقي */}
+        <div className="rounded-lg border border-sage-200 bg-cream-50 p-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field
+              label="دفع كام (جنيه)"
+              error={errors.paid_amount}
+              hint="المبلغ المدفوع وقت البيع. بيتسجّل تلقائي في تحصيلات العملاء"
+            >
+              <TextInput
+                type="number"
+                min="0"
+                step="0.01"
+                value={header.paid}
+                onChange={(e) => setH('paid', e.target.value)}
+                placeholder="0"
+                dir="ltr"
+              />
+            </Field>
+            <div>
+              <label className="label">باقي كام (تلقائي)</label>
+              <div
+                className={`rounded-lg border px-3.5 py-2.5 text-lg font-bold tabular-nums ${
+                  remaining > 0.004
+                    ? 'border-red-200 bg-red-50 text-red-600'
+                    : 'border-palm-200 bg-palm-50 text-palm-800'
+                }`}
+              >
+                {formatMoney(remaining)}
+              </div>
+              <p className="mt-1 text-xs text-sage-500">السعر النهائي − المدفوع</p>
+            </div>
+          </div>
+          {otherPaid > 0 && (
+            <p className="mt-3 text-xs text-sage-600">
+              فيه تحصيلات تانية مسجّلة على العملية دي بقيمة {formatMoney(otherPaid)} وهي متحسوبة في الباقي.
+            </p>
+          )}
+        </div>
+
         <Field label="ملاحظات" error={errors.notes}>
           <Textarea value={header.notes} onChange={(e) => setH('notes', e.target.value)} placeholder="ملاحظات إضافية…" />
         </Field>
@@ -462,8 +517,8 @@ function IssueViewModal({
   onDelete: (i: Issue) => void;
 }) {
   if (!issue) return null;
-  const p = issue.profit;
-  const profit = num(p.profit);
+  const totalCost = issue.items.reduce((sum, i) => sum + num(i.line_cost_egp), 0);
+  const remaining = num(issue.remaining);
 
   return (
     <Modal
@@ -492,12 +547,19 @@ function IssueViewModal({
             ['العميل', issue.customer_name],
             ['التاريخ', formatDate(issue.date)],
             ['سجّلها', issue.created_by_name],
+            ['المدفوع', formatMoney(issue.total_paid)],
           ].map(([label, value]) => (
             <div key={label} className="rounded-lg bg-cream-50 px-3 py-2.5">
               <p className="text-xs text-sage-500">{label}</p>
               <p className="mt-0.5 text-sm font-semibold text-palm-900">{value}</p>
             </div>
           ))}
+          <div className={`rounded-lg px-3 py-2.5 ${remaining > 0.004 ? 'bg-red-50' : 'bg-palm-50'}`}>
+            <p className="text-xs text-sage-500">الباقي</p>
+            <p className={`mt-0.5 text-sm font-bold tabular-nums ${remaining > 0.004 ? 'text-red-600' : 'text-palm-800'}`}>
+              {formatMoney(remaining)}
+            </p>
+          </div>
         </div>
 
         <div className="overflow-x-auto rounded-lg border border-sage-200">
@@ -511,7 +573,7 @@ function IssueViewModal({
                 <th>كراتين 1 كجم</th>
                 <th>سعر الكرتونة</th>
                 <th>السعر النهائي</th>
-                <th>التكلفة</th>
+                <th title="تكلفة شراء الكراتين المباعة في البند ده (من تكلفة الدفعة)">التكلفة</th>
               </tr>
             </thead>
             <tbody>
@@ -536,35 +598,11 @@ function IssueViewModal({
                 <td className="tabular-nums">{formatNumber(issue.total_small_cartons)}</td>
                 <td />
                 <td className="tabular-nums text-palm-900">{formatMoney(issue.total_revenue)}</td>
-                <td className="tabular-nums">{formatMoney(p.cost)}</td>
+                <td className="tabular-nums">{formatMoney(totalCost)}</td>
               </tr>
             </tbody>
           </table>
         </div>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-lg bg-palm-50 px-3 py-2.5">
-            <p className="text-xs text-palm-700">الإيراد</p>
-            <p className="mt-0.5 text-sm font-bold tabular-nums text-palm-900">{formatMoney(p.revenue)}</p>
-          </div>
-          <div className="rounded-lg bg-red-50 px-3 py-2.5">
-            <p className="text-xs text-red-700">تكلفة المباع</p>
-            <p className="mt-0.5 text-sm font-bold tabular-nums text-red-700">{formatMoney(p.cost)}</p>
-          </div>
-          <div className={`rounded-lg px-3 py-2.5 ${profit >= 0 ? 'bg-palm-50' : 'bg-red-50'}`}>
-            <p className={`text-xs ${profit >= 0 ? 'text-palm-700' : 'text-red-700'}`}>الربح</p>
-            <p className={`mt-0.5 text-sm font-bold tabular-nums ${profit >= 0 ? 'text-palm-900' : 'text-red-700'}`}>
-              {formatMoney(p.profit)}
-            </p>
-          </div>
-          <div className="rounded-lg bg-gold-50 px-3 py-2.5">
-            <p className="text-xs text-gold-800">نسبة الربح</p>
-            <p className="mt-0.5 text-sm font-bold tabular-nums text-gold-900">{formatPercent(p.percent)}</p>
-          </div>
-        </div>
-        <p className="text-xs leading-relaxed text-sage-500">
-          الربح هنا قبل خصم تكلفة التحويل. تكلفة التحويل بتتخصم في الداشبورد وتقرير الأرباح والخسائر.
-        </p>
 
         {issue.notes && <div className="rounded-lg bg-cream-50 p-3 text-sm text-sage-700">{issue.notes}</div>}
       </div>
@@ -632,7 +670,7 @@ export default function IssuesPage() {
       await remove.mutateAsync(deleteTarget.id);
       toast('success', 'تم حذف عملية البيع', deleteTarget.reference);
     } catch (err) {
-      handleMutationError(err, 'تعذّر حذف عملية البيع'); // مثلًا: عليها تحصيلات مربوطة
+      handleMutationError(err, 'تعذّر حذف عملية البيع'); // مثلًا: عليها تحصيلات تانية مربوطة
     }
     setDeleteTarget(null);
   }
@@ -678,6 +716,16 @@ export default function IssuesPage() {
       key: 'total',
       header: 'السعر النهائي',
       render: (i) => <span className="font-semibold tabular-nums text-palm-800">{formatMoney(i.total_revenue)}</span>,
+    },
+    { key: 'paid', header: 'المدفوع', render: (i) => <span className="tabular-nums">{formatMoney(i.total_paid)}</span> },
+    {
+      key: 'remaining',
+      header: 'الباقي',
+      render: (i) => (
+        <span className={`font-semibold tabular-nums ${num(i.remaining) > 0.004 ? 'text-red-600' : 'text-palm-700'}`}>
+          {formatMoney(i.remaining)}
+        </span>
+      ),
     },
     { key: 'by', header: 'المسجِّل', render: (i) => <span className="text-xs text-sage-600">{i.created_by_name}</span> },
     {
@@ -728,7 +776,7 @@ export default function IssuesPage() {
     <div>
       <PageHeader
         title="الصادر"
-        description="البيع بالكرتونة بسعرين: كراتين 3.5 كجم وكراتين 1 كجم. السعر النهائي بيتحسب تلقائي، والتكلفة والربح بيتحسبوا من تكلفة الدفعة"
+        description="البيع بالكرتونة بسعرين: كراتين 3.5 كجم وكراتين 1 كجم. السعر النهائي والباقي على العميل بيتحسبوا تلقائي، والمدفوع بيتسجّل في تحصيلات العملاء"
         action={
           <Button icon={<Plus className="h-4 w-4" />} onClick={openAdd}>
             عملية بيع جديدة
@@ -810,7 +858,7 @@ export default function IssuesPage() {
       <ConfirmDialog
         open={!!deleteTarget}
         title="حذف عملية البيع"
-        description={`هيتم حذف العملية ${deleteTarget?.reference ?? ''} وترجع الكراتين لرصيد المخزن. الحذف بيترفض لو عليها تحصيلات مربوطة (احذف أو عدّل التحصيلات الأول).`}
+        description={`هيتم حذف العملية ${deleteTarget?.reference ?? ''} وتحصيلها التلقائي (المدفوع وقت البيع)، وترجع الكراتين لرصيد المخزن. الحذف بيترفض لو عليها تحصيلات تانية اتسجّلت من صفحة التحصيلات (احذفها أو عدّلها الأول).`}
         confirmLabel="حذف العملية"
         tone="danger"
         onConfirm={confirmDelete}
