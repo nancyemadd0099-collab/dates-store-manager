@@ -50,7 +50,8 @@ export const qk = {
   issues: (p?: ListParams) => ["issues", p ?? {}] as const,
   issue: (id: number) => ["issue", id] as const,
   batches: (p?: ListParams) => ["batches", p ?? {}] as const,
-  batchesSummary: () => ["batches-summary"] as const,
+  batchesSummary: (p?: ListParams) => ["batches-summary", p ?? {}] as const,
+  reportSummary: (p?: ListParams) => ["report-summary", p ?? {}] as const,
   movements: (p?: ListParams) => ["movements", p ?? {}] as const,
   payments: (p?: ListParams) => ["customer-payments", p ?? {}] as const,
   payment: (id: number) => ["customer-payment", id] as const,
@@ -157,8 +158,12 @@ export function useBatchesQuery(params: ListParams) {
     placeholderData: keepPreviousData,
   });
 }
-export function useBatchesSummaryQuery() {
-  return useQuery({ queryKey: qk.batchesSummary(), queryFn: () => batchesApi.summary() });
+export function useBatchesSummaryQuery(params: ListParams = {}) {
+  return useQuery({
+    queryKey: qk.batchesSummary(params),
+    queryFn: () => batchesApi.summary(params),
+    placeholderData: keepPreviousData,
+  });
 }
 export function useMovementsQuery(params: ListParams) {
   return useQuery({
@@ -189,6 +194,14 @@ export function useReportQuery(key: string, params: ListParams) {
     queryKey: qk.report(key, params),
     queryFn: () => reportsApi.get(key, params),
     enabled: !!key,
+    placeholderData: keepPreviousData,
+  });
+}
+export function useReportSummaryQuery(params: ListParams, enabled = true) {
+  return useQuery({
+    queryKey: qk.reportSummary(params),
+    queryFn: () => reportsApi.summary(params),
+    enabled,
     placeholderData: keepPreviousData,
   });
 }

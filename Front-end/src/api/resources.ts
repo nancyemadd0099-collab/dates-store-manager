@@ -23,6 +23,7 @@ import type {
   DashboardData,
   ReportListItem,
   ReportData,
+  ReportSummary,
   Settings,
   AppUser,
   UserCreateWrite,
@@ -117,7 +118,8 @@ export const issuesApi = {
 export const batchesApi = {
   list: (params: ListParams) => listResource<Batch>("/batches/", params),
   get: (id: number) => api.get<Batch>(`/batches/${id}/`).then((r) => r.data),
-  summary: () => api.get<BatchesSummary>("/batches/summary/").then((r) => r.data),
+    summary: (params: ListParams = {}) =>
+    api.get<BatchesSummary>("/batches/summary/", { params: cleanParams(params) }).then((r) => r.data),
 };
 
 // ---------- الحركات ----------
@@ -142,6 +144,8 @@ export const dashboardApi = {
 // ---------- التقارير ----------
 export const reportsApi = {
   list: () => api.get<ReportListItem[]>("/reports/").then((r) => r.data),
+  summary: (params: ListParams) =>
+    api.get<ReportSummary>("/reports/summary/", { params: cleanParams(params) }).then((r) => r.data),
   get: (key: string, params: ListParams) => api.get<ReportData>(`/reports/${key}/`, { params: cleanParams(params) }).then((r) => r.data),
   exportCsv: async (key: string, params: ListParams): Promise<Blob> => {
     const res = await api.get(`/reports/${key}/`, {
