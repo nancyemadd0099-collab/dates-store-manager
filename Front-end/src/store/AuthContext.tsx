@@ -1,63 +1,3 @@
-// import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-// import { DEMO_USERS } from '@/data/mockData';
-// import type { User } from '@/types';
-
-// // PROTOTYPE authentication — clearly labeled. Not secure. No backend.
-// // Real authentication is enforced by Django REST Framework in production.
-
-// interface AuthState {
-//   user: User | null;
-//   isAuthed: boolean;
-//   login: (username: string, password: string) => Promise<{ ok: boolean; error?: string }>;
-//   logout: () => void;
-// }
-
-// const STORAGE_KEY = 'demo_auth_uid';
-
-// const AuthContext = createContext<AuthState | null>(null);
-
-// export function AuthProvider({ children }: { children: ReactNode }) {
-//   const [user, setUser] = useState<User | null>(() => {
-//     try {
-//       const saved = sessionStorage.getItem(STORAGE_KEY);
-//       if (saved) return DEMO_USERS.find((u) => u.id === saved) ?? null;
-//     } catch { /* ignore */ }
-//     return null;
-//   });
-
-//   const login = useCallback(async (username: string, password: string) => {
-//     // Simulate network latency
-//     await new Promise((r) => setTimeout(r, 750));
-//     const match = DEMO_USERS.find((u) => u.username === username.trim().toLowerCase());
-//     // PROTOTYPE: any non-empty password is accepted for known users.
-//     if (match && password.length > 0) {
-//       setUser(match);
-//       try { sessionStorage.setItem(STORAGE_KEY, match.id); } catch { /* ignore */ }
-//       return { ok: true };
-//     }
-//     return { ok: false, error: 'اسم المستخدم أو كلمة المرور غير صحيحة' };
-//   }, []);
-
-//   const logout = useCallback(() => {
-//     setUser(null);
-//     try { sessionStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
-//   }, []);
-
-//   const value = useMemo<AuthState>(() => ({
-//     user, isAuthed: !!user, login, logout,
-//   }), [user, login, logout]);
-
-//   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-// }
-
-// export function useAuth() {
-//   const ctx = useContext(AuthContext);
-//   if (!ctx) throw new Error('useAuth must be used within AuthProvider');
-//   return ctx;
-// }
-
-// =============================  Real =============================
-
 import {
   createContext,
   useCallback,
@@ -68,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import axios from "axios";
+import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/errors";
 import { tokenStore } from "@/api/tokenStore";
@@ -84,11 +25,14 @@ interface AuthContextValue {
   loading: boolean;
   login: (username: string, password: string, remember?: boolean) => Promise<LoginResult>;
   logout: () => void;
+  /** بعد تعديل بيانات حسابي: نجيب الاسم والإيميل من جديد */
+  reloadUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(null);
   // لو فيه توكن محفوظ، نبدأ بـ loading لحد ما نتأكد إنه لسه صالح
   const [loading, setLoading] = useState<boolean>(() => tokenStore.hasTokens());
@@ -118,10 +62,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // 2) لو الجلسة خلصت أثناء الشغل (التجديد فشل): نرجّع لصفحة الدخول
   useEffect(() => {
-    const onExpired = () => setUser(null);
+    const onExpired = () => {
+      setUser(null);
+      queryClient.clear();
+    };
     window.addEventListener("auth:expired", onExpired);
     return () => window.removeEventListener("auth:expired", onExpired);
-  }, []);
+  }, [queryClient]);
 
   const login = useCallback(
     async (username: string, password: string, remember = true): Promise<LoginResult> => {
@@ -148,11 +95,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     tokenStore.clear();
     setUser(null);
+    queryClient.clear();
+  }, [queryClient]);
+
+  const reloadUser = useCallback(async () => {
+    const me = await api.get<ApiUser>("/auth/me/");
+    setUser(toAuthUser(me.data));
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, login, logout }),
-    [user, loading, login, logout]
+    () => ({ user, loading, login, logout, reloadUser }),
+    [user, loading, login, logout, reloadUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -163,8 +116,3 @@ export function useAuth(): AuthContextValue {
   if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");
   return ctx;
 }
-
-
-
-
-

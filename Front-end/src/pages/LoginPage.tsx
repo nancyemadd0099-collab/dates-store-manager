@@ -13,6 +13,7 @@ import {
 import { useAuth } from "@/store/AuthContext";
 import Button from "@/components/ui/Button";
 import { Checkbox, Field, TextInput } from "@/components/ui/Field";
+import { BRAND } from "@/config/brand";
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -66,7 +67,7 @@ export default function LoginPage() {
               </svg>
             </div>
             <div>
-              <h1 className="text-xl font-bold text-cream-50">مخزن التمور</h1>
+              <h1 className="text-xl font-bold text-cream-50">{BRAND.name}</h1>
               <p className="text-sm text-palm-200">
                 نظام إدارة المخزون والحركات
               </p>
@@ -123,7 +124,7 @@ export default function LoginPage() {
                 </svg>
               </div>
               <div>
-                <h1 className="text-lg font-bold text-palm-900">مخزن التمور</h1>
+                <h1 className="text-lg font-bold text-palm-900">{BRAND.name}</h1>
                 <p className="text-xs text-sage-600">نظام إدارة المخزون</p>
               </div>
             </div>

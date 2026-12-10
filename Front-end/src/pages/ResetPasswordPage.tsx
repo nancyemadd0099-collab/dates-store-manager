@@ -5,6 +5,8 @@ import { meApi } from "@/api/resources";
 import { toApiError } from "@/api/errors";
 import { Field, TextInput } from "@/components/ui/Field";
 import Button from "@/components/ui/Button";
+import { validatePassword } from "@/lib/password";
+import PasswordChecklist from "@/components/ui/PasswordChecklist";
 
 export default function ResetPasswordPage() {
   const [params] = useSearchParams();
@@ -26,8 +28,8 @@ export default function ResetPasswordPage() {
     setFieldErrors({});
 
     const errors: Record<string, string> = {};
-    if (!newPassword) errors.new_password = "الرجاء إدخال كلمة المرور الجديدة";
-    else if (newPassword.length < 8) errors.new_password = "كلمة المرور يجب أن تكون 8 أحرف على الأقل";
+    const pwError = validatePassword(newPassword);
+    if (pwError) errors.new_password = pwError;
     if (confirmPassword !== newPassword) errors.confirm_password = "كلمتا المرور غير متطابقتين";
     if (Object.keys(errors).length) {
       setFieldErrors(errors);
@@ -104,6 +106,7 @@ export default function ResetPasswordPage() {
                   autoComplete="new-password"
                   disabled={loading}
                 />
+                <PasswordChecklist value={newPassword} />
               </Field>
               <Field label="تأكيد كلمة المرور" error={fieldErrors.confirm_password}>
                 <TextInput

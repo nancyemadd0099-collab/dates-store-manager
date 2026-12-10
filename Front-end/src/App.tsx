@@ -19,23 +19,16 @@ import PaymentsPage from "@/pages/PaymentsPage";
 import InventoryPage from "@/pages/InventoryPage";
 import MovementsPage from "@/pages/MovementsPage";
 import ReportsPage from "@/pages/ReportsPage";
+import UsersPage from "@/pages/UsersPage";
+import ActivityPage from "@/pages/ActivityPage";
+import SettingsPage from "@/pages/SettingsPage";
+import AccountPage from "@/pages/AccountPage";
+import NotFoundPage from "@/pages/NotFoundPage";
 
 function LoadingScreen() {
   return (
     <div className="grid min-h-screen place-items-center bg-cream-100">
       <Loader2 className="h-6 w-6 animate-spin text-palm-700" />
-    </div>
-  );
-}
-
-/** صفحة لم تُنقل بعد — ستُستبدل في المراحل القادمة */
-export function PlaceholderPage({ title }: { title: string }) {
-  return (
-    <div className="card flex flex-col items-center justify-center p-12 text-center animate-fade-in">
-      <p className="text-lg font-bold text-palm-900">{title}</p>
-      <p className="mt-1.5 text-sm text-sage-600">
-        سيتم ربط هذه الصفحة بالـ API في مرحلة لاحقة
-      </p>
     </div>
   );
 }
@@ -63,10 +56,11 @@ function ProtectedLayout() {
         <Route path="/inventory" element={<InventoryPage />} />
         <Route path="/movements" element={<MovementsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
-        <Route path="/users" element={<PlaceholderPage title="المستخدمون" />} />
-        <Route path="/activity" element={<PlaceholderPage title="سجل النشاط" />} />
-        <Route path="/settings" element={<PlaceholderPage title="الإعدادات" />} />
-        <Route path="*" element={<PlaceholderPage title="الصفحة غير موجودة" />} />
+        <Route path="/users" element={<UsersPage />} />
+        <Route path="/activity" element={<ActivityPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/account" element={<AccountPage />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </DashboardLayout>
   );
