@@ -58,13 +58,12 @@ export default function LoginPage() {
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-palm-900/40 via-transparent to-palm-900/30" />
 
           <div className="relative z-10 flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gold-500 text-palm-950 shadow-lg">
-              <svg viewBox="0 0 64 64" className="h-8 w-8" fill="currentColor">
-                <path d="M32 8c-1 3 .8 5.6 1.8 7-2.4-1-5.4-1-7.6.6 1 4.8 5 8.4 9.4 8.4 5 0 9-3.8 9.6-8.8-2.2-1.4-5-1.6-7.4-.6.8-2.4.8-4.8-.2-6.6z" />
-                <rect x="30" y="26" width="4" height="22" rx="2" />
-                <ellipse cx="24" cy="46" rx="6" ry="8" />
-                <ellipse cx="40" cy="46" rx="6" ry="8" />
-              </svg>
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white-500 shadow-lg overflow-hidden">
+              <img
+                src="/tree.png"
+                alt="Logo"
+                className="h-10 w-10 object-contain"
+              />
             </div>
             <div>
               <h1 className="text-xl font-bold text-cream-50">{BRAND.name}</h1>
@@ -112,16 +111,13 @@ export default function LoginPage() {
             {/* Mobile brand */}
             <div className="mb-8 flex items-center justify-center gap-3 lg:hidden">
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-palm-700 text-gold-400">
-                <svg
-                  viewBox="0 0 64 64"
-                  className="h-7 w-7"
-                  fill="currentColor"
-                >
-                  <path d="M32 8c-1 3 .8 5.6 1.8 7-2.4-1-5.4-1-7.6.6 1 4.8 5 8.4 9.4 8.4 5 0 9-3.8 9.6-8.8-2.2-1.4-5-1.6-7.4-.6.8-2.4.8-4.8-.2-6.6z" />
-                  <rect x="30" y="26" width="4" height="22" rx="2" />
-                  <ellipse cx="24" cy="46" rx="6" ry="8" />
-                  <ellipse cx="40" cy="46" rx="6" ry="8" />
-                </svg>
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white-500 shadow-lg overflow-hidden">
+                  <img
+                    src="/tree.png"
+                    alt="Logo"
+                    className="h-10 w-10 object-contain"
+                  />
+                </div>
               </div>
               <div>
                 <h1 className="text-lg font-bold text-palm-900">{BRAND.name}</h1>
@@ -156,7 +152,7 @@ export default function LoginPage() {
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     onBlur={() => setTouched((t) => ({ ...t, user: true }))}
-                    placeholder="ahmed"
+                    placeholder="username"
                     autoComplete="username"
                     disabled={loading}
                   />
