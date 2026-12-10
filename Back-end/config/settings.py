@@ -114,9 +114,13 @@ AUTH_USER_MODEL = 'accounts.User'
 
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
-    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
+    # 8 خانات على الأقل
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+     'OPTIONS': {'min_length': 8}},
+    # لازم حروف وأرقام (بيغني عن فحص "أرقام بس")
+    {'NAME': 'accounts.validators.LettersAndDigitsValidator'},
+    # بيرفض كلمات المرور الشائعة جدًا (زي password123)
     {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
-    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
 LANGUAGE_CODE = 'ar'
@@ -224,7 +228,7 @@ EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
 EMAIL_TIMEOUT = 10   # ثواني: لو Gmail مردّش مبنعلّقش الطلب
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'noreply@localhost')
-SITE_NAME = os.getenv('SITE_NAME', 'مخزن التمور')
+SITE_NAME = os.getenv('SITE_NAME', 'الشافعى للتمور')
 
 # عنوان الفرونت: الرابط اللي بيتبعت في الإيميل بيفتح صفحة تغيير كلمة المرور عليه
 FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173').rstrip('/')

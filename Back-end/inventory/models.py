@@ -137,7 +137,7 @@ class AppSettings(models.Model):
         GREGORIAN_AR = 'gregorian_ar', 'تقويم ميلادي (عربي)'
         GREGORIAN_EN = 'gregorian_en', 'تقويم ميلادي (إنجليزي)'
 
-    facility_name = models.CharField('اسم المنشأة', max_length=150, default='مخزن التمور')
+    facility_name = models.CharField('اسم المنشأة', max_length=150, default='الشافعى للتمور')
     logo = models.ImageField('الشعار', upload_to='logo/', blank=True, null=True)
     default_unit = models.CharField(
         'وحدة الوزن للعرض', max_length=3, choices=Unit.choices, default=Unit.KG,
