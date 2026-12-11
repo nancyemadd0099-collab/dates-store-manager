@@ -4,10 +4,10 @@ import { formatNumber } from '@/lib/format';
 import { useCountUp } from '@/lib/useCountUp';
 
 const TONES = {
-  palm: 'bg-palm-100 text-palm-700',
-  gold: 'bg-gold-100 text-gold-700',
-  red: 'bg-red-100 text-red-600',
-  blue: 'bg-blue-100 text-blue-600',
+  palm: 'bg-gradient-to-br from-palm-500 to-palm-700 text-cream-50 shadow-palm-700/30',
+  gold: 'bg-gradient-to-br from-gold-300 to-gold-500 text-palm-950 shadow-gold-500/30',
+  red: 'bg-gradient-to-br from-red-400 to-red-600 text-white shadow-red-500/30',
+  blue: 'bg-gradient-to-br from-blue-400 to-blue-600 text-white shadow-blue-500/30',
 };
 
 export interface StatItem {
@@ -54,7 +54,7 @@ export default function StatCard({ label, icon: Icon, tone = 'palm', items, sub,
             </div>
             {sub && <p className="mt-2 text-xs text-sage-500">{sub}</p>}
           </div>
-          <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${TONES[tone]}`}>
+          <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl shadow-lg ${TONES[tone]}`}>
             <Icon className="h-5 w-5" />
           </div>
         </div>

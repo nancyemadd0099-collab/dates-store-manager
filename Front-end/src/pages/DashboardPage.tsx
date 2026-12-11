@@ -378,6 +378,13 @@ function DashboardBody({ data, fading }: { data: DashboardData; fading: boolean 
   );
 }
 
+function greeting() {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 12) return 'صباح الخير ☀️';
+  if (h >= 12 && h < 18) return 'نهارك سعيد 🌴';
+  return 'مساء الخير 🌙';
+}
+
 export default function DashboardPage() {
   const { user } = useAuth();
   const [days, setDays] = useState('90');
@@ -387,7 +394,9 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-palm-900">مرحبًا، {user?.name}</h2>
+          <h2 className="text-xl font-bold text-palm-900">
+              {greeting()}، <span className="text-gradient">{user?.name}</span>
+          </h2>
           <p className="mt-1 text-sm text-sage-600">نظرة عامة على المخزون والأرباح خلال الفترة المحددة</p>
         </div>
         <Select value={days} onChange={(e) => setDays(e.target.value)} className="w-44" aria-label="الفترة">

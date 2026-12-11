@@ -49,13 +49,15 @@ export default function LoginPage() {
         {/* Right panel (RTL: first) — Brand & illustration */}
         <div className="relative hidden overflow-hidden bg-palm-800 lg:flex lg:flex-col lg:justify-between lg:p-12">
           {/* Decorative palm leaves */}
-          <div className="pointer-events-none absolute -top-10 -right-10 opacity-20">
+          <div className="pointer-events-none absolute -top-10 -right-10 animate-float opacity-20">
             <Leaf className="h-72 w-72 text-palm-300" strokeWidth={1} />
           </div>
-          <div className="pointer-events-none absolute bottom-10 -left-12 opacity-10">
+          <div className="pointer-events-none absolute bottom-10 -left-12 animate-float opacity-10 [animation-delay:-3s]">
             <Leaf className="h-96 w-96 text-palm-200" strokeWidth={1} />
           </div>
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-palm-900/40 via-transparent to-palm-900/30" />
+          <div className="pointer-events-none absolute -bottom-24 right-10 h-72 w-72 animate-blob rounded-full bg-gold-500/20 blur-3xl" />
+          <div className="pointer-events-none absolute -left-16 top-1/3 h-64 w-64 animate-blob rounded-full bg-palm-400/20 blur-3xl [animation-delay:-6s]" />
 
           <div className="relative z-10 flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white-500 shadow-lg overflow-hidden">
@@ -93,7 +95,7 @@ export default function LoginPage() {
               ].map((f) => (
                 <div
                   key={f.label}
-                  className="flex items-center gap-2 rounded-lg border border-palm-600/60 bg-palm-700/40 px-3.5 py-2.5 text-sm text-cream-50 backdrop-blur-sm"
+                  className="flex items-center gap-2 rounded-xl border border-palm-600/60 bg-palm-700/40 px-3.5 py-2.5 text-sm text-cream-50 backdrop-blur-sm transition-all hover:-translate-y-1 hover:bg-palm-700/70"
                 >
                   <span className="text-base">{f.icon}</span>
                   <span className="font-medium">{f.label}</span>

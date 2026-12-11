@@ -82,8 +82,9 @@ export default function SettingsPage() {
       return;
     }
     setErrors((x) => {
-      const { logo: _drop, ...rest } = x;
-      return rest;
+      const next = { ...x };
+      delete next.logo;
+      return next;
     });
     setLogoFile(file);
   }

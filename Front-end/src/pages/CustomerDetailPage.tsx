@@ -237,7 +237,7 @@ export default function CustomerDetailPage() {
           sub={`${formatNumber(s.sales_count)} عملية بيع`}
         />
         <StatCard
-          label="المحصّل"
+          label="المدفوع"
           icon={Wallet}
           delay={60}
           items={[{ value: num(s.total_collected_egp), format: (n) => formatMoney(n) }]}

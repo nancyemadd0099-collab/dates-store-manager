@@ -7,7 +7,6 @@ interface BarChartProps {
 export function BarChart({ data, height = 200, formatValue }: BarChartProps) {
   const max = Math.max(...data.map((d) => d.value), 1);
   const padding = 8;
-  const gap = 12;
   const barW = 38;
 
   return (

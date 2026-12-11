@@ -11,12 +11,17 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean;
 }
 
+// enabled: بيمنع حركة "الطلوع لفوق" على الزرار المعطّل
 const variants: Record<Variant, string> = {
-  primary: 'bg-palm-700 text-cream-50 hover:bg-palm-800 active:scale-[0.98] shadow-sm',
-  secondary: 'bg-white text-palm-800 border border-sage-200 hover:bg-sage-50 hover:border-sage-300',
-  ghost: 'text-palm-700 hover:bg-sage-100',
-  danger: 'bg-red-600 text-white hover:bg-red-700 active:scale-[0.98]',
-  gold: 'bg-gold-500 text-palm-950 hover:bg-gold-600 shadow-sm',
+  primary:
+    'bg-gradient-to-b from-palm-600 to-palm-700 text-cream-50 shadow-md shadow-palm-900/25 hover:from-palm-500 hover:to-palm-600 hover:shadow-lg enabled:hover:-translate-y-0.5 enabled:active:translate-y-0 active:scale-[0.97]',
+  secondary:
+    'bg-white text-palm-800 border border-sage-200 hover:bg-sage-50 hover:border-sage-300 enabled:hover:-translate-y-0.5 enabled:active:translate-y-0 active:scale-[0.97]',
+  ghost: 'text-palm-700 hover:bg-sage-100 active:scale-[0.97]',
+  danger:
+    'bg-gradient-to-b from-red-500 to-red-600 text-white shadow-md shadow-red-600/25 hover:from-red-400 hover:to-red-500 enabled:hover:-translate-y-0.5 enabled:active:translate-y-0 active:scale-[0.97]',
+  gold:
+    'bg-gradient-to-b from-gold-400 to-gold-500 text-palm-950 shadow-md shadow-gold-500/30 hover:from-gold-300 hover:to-gold-400 enabled:hover:-translate-y-0.5 enabled:active:translate-y-0 active:scale-[0.97]',
 };
 
 const sizes: Record<Size, string> = {

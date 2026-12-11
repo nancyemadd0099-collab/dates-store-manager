@@ -78,29 +78,51 @@ export default {
         xl: '0.875rem',
         '2xl': '1.25rem',
       },
-      keyframes: {
+            keyframes: {
         'fade-in': {
-          '0%': { opacity: '0', transform: 'translateY(4px)' },
+          '0%': { opacity: '0', transform: 'translateY(10px)' },
           '100%': { opacity: '1', transform: 'translateY(0)' },
         },
         'scale-in': {
-          '0%': { opacity: '0', transform: 'scale(0.97)' },
+          '0%': { opacity: '0', transform: 'scale(0.95)' },
           '100%': { opacity: '1', transform: 'scale(1)' },
         },
         'slide-in': {
           '0%': { transform: 'translateX(-100%)' },
           '100%': { transform: 'translateX(0)' },
         },
+        'slide-in-right': {
+          '0%': { transform: 'translateX(100%)' },
+          '100%': { transform: 'translateX(0)' },
+        },
         shimmer: {
           '0%': { backgroundPosition: '-200% 0' },
           '100%': { backgroundPosition: '200% 0' },
         },
+        float: {
+          '0%, 100%': { transform: 'translateY(0) rotate(0deg)' },
+          '50%': { transform: 'translateY(-14px) rotate(3deg)' },
+        },
+        blob: {
+          '0%, 100%': { transform: 'translate(0, 0) scale(1)' },
+          '33%': { transform: 'translate(30px, -40px) scale(1.1)' },
+          '66%': { transform: 'translate(-25px, 25px) scale(0.95)' },
+        },
+        pop: {
+          '0%': { opacity: '0', transform: 'translateY(12px) scale(0.92)' },
+          '60%': { opacity: '1', transform: 'translateY(-2px) scale(1.02)' },
+          '100%': { opacity: '1', transform: 'translateY(0) scale(1)' },
+        },
       },
       animation: {
-        'fade-in': 'fade-in 0.3s ease-out',
-        'scale-in': 'scale-in 0.2s ease-out',
-        'slide-in': 'slide-in 0.25s ease-out',
+        'fade-in': 'fade-in 0.35s ease-out',
+        'scale-in': 'scale-in 0.22s cubic-bezier(0.34, 1.56, 0.64, 1)',
+        'slide-in': 'slide-in 0.28s ease-out',
+        'slide-in-right': 'slide-in-right 0.28s ease-out',
         shimmer: 'shimmer 1.6s linear infinite',
+        float: 'float 6s ease-in-out infinite',
+        blob: 'blob 14s ease-in-out infinite',
+        pop: 'pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)',
       },
     },
   },

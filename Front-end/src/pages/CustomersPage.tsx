@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, Pencil, Plus, Search, Users } from 'lucide-react';
 import { useApiMutation, useCustomerBalancesQuery, useCustomersQuery, useInvalidateAll } from '@/api/hooks';
-import { customersApi, handleMutationError, suppliersApi } from '@/api/resources';
+import { customersApi, handleMutationError } from '@/api/resources';
 import PageHeader from '@/components/ui/PageHeader';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
@@ -146,7 +146,7 @@ export default function CustomersPage() {
   const debouncedSearch = useDebounce(search.trim());
   const query = useCustomersQuery({ search: debouncedSearch, is_active: active, page, page_size: PAGE_SIZE });
 
-  // أرصدة العملاء (المبيعات والمحصّل والمتبقي) بتيجي من endpoint لوحده
+  // أرصدة العملاء (المبيعات والمدفوع والمتبقي) بتيجي من endpoint لوحده
   const balancesQuery = useCustomerBalancesQuery();
   const balances = useMemo(
     () => new Map<number, CustomerBalance>((balancesQuery.data ?? []).map((b) => [b.id, b])),
@@ -190,7 +190,7 @@ export default function CustomersPage() {
     },
     {
       key: 'collected',
-      header: 'المحصّل',
+      header: 'المدفوع',
       render: (c) => {
         const b = balances.get(c.id);
         return b ? <span className="tabular-nums">{formatMoney(b.collected_egp)}</span> : <span className="text-sage-400">—</span>;

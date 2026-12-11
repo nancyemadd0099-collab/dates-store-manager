@@ -13,6 +13,7 @@ interface ToastItem {
 let listeners: ((t: ToastItem) => void)[] = [];
 let counter = 0;
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function toast(tone: ToastTone, title: string, description?: string) {
   const item: ToastItem = { id: ++counter, tone, title, description };
   listeners.forEach((l) => l(item));
@@ -38,11 +39,11 @@ export function ToastHost() {
   }, []);
 
   return (
-    <div className="fixed bottom-4 left-4 z-[60] flex w-[360px] max-w-[calc(100vw-2rem)] flex-col gap-2">
+    <div className="fixed bottom-20 left-4 lg:bottom-4 z-[60] flex w-[360px] max-w-[calc(100vw-2rem)] flex-col gap-2">
       {items.map((t) => {
         const cfg = toneConfig[t.tone];
         return (
-          <div key={t.id} className={`flex items-start gap-3 rounded-xl border ${cfg.cls} p-3.5 shadow-card-hover animate-fade-in`}>
+          <div key={t.id} className={`flex items-start gap-3 rounded-xl border ${cfg.cls} p-3.5 shadow-card-hover animate-pop`}>
             <div className="mt-0.5 shrink-0">{cfg.icon}</div>
             <div className="flex-1">
               <p className="text-sm font-bold text-palm-900">{t.title}</p>

@@ -13,12 +13,22 @@
 
   html {
     font-family: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+    scroll-behavior: smooth;
   }
 
   body {
     @apply bg-cream-100 text-palm-900 antialiased;
     font-feature-settings: 'kern', 'liga';
     text-rendering: optimizeLegibility;
+    /* لمعة خفيفة ذهبية وخضراء في الخلفية */
+    background-image:
+      radial-gradient(1100px 480px at 100% -8%, rgba(212, 167, 63, 0.12), transparent 60%),
+      radial-gradient(900px 480px at 0% 0%, rgba(74, 125, 73, 0.09), transparent 55%);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background: rgba(212, 167, 63, 0.35);
   }
 
   /* Numerals: keep latin digits for tabular alignment */
@@ -49,15 +59,16 @@
 
 @layer components {
   .card {
-    @apply bg-white rounded-xl border border-sage-200 shadow-card;
+    @apply bg-white rounded-2xl border border-sage-200/70 shadow-card;
   }
 
+  /* الكارت بيطلع لفوق شوية لما تقف عليه */
   .card-hover {
-    @apply transition-shadow duration-200 hover:shadow-card-hover;
+    @apply transition-all duration-300 hover:-translate-y-1 hover:border-palm-200 hover:shadow-card-hover;
   }
 
   .input {
-    @apply w-full rounded-lg border border-sage-200 bg-white px-3.5 py-2.5 text-sm text-palm-900 placeholder:text-sage-400 transition-colors focus:border-palm-500 focus:outline-none focus:ring-2 focus:ring-palm-500/20;
+    @apply w-full rounded-xl border border-sage-200 bg-white px-3.5 py-2.5 text-sm text-palm-900 placeholder:text-sage-400 transition-all focus:border-palm-500 focus:outline-none focus:ring-4 focus:ring-palm-500/15;
   }
 
   .label {
@@ -65,27 +76,27 @@
   }
 
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60;
   }
 
   .btn-primary {
-    @apply btn bg-palm-700 text-cream-50 hover:bg-palm-800 active:scale-[0.98] shadow-sm;
+    @apply btn bg-gradient-to-b from-palm-600 to-palm-700 text-cream-50 shadow-md shadow-palm-900/25 hover:from-palm-500 hover:to-palm-600 hover:shadow-lg active:scale-[0.97];
   }
 
   .btn-secondary {
-    @apply btn bg-white text-palm-800 border border-sage-200 hover:bg-sage-50 hover:border-sage-300;
+    @apply btn bg-white text-palm-800 border border-sage-200 hover:bg-sage-50 hover:border-sage-300 active:scale-[0.97];
   }
 
   .btn-ghost {
-    @apply btn text-palm-700 hover:bg-sage-100;
+    @apply btn text-palm-700 hover:bg-sage-100 active:scale-[0.97];
   }
 
   .btn-danger {
-    @apply btn bg-red-600 text-white hover:bg-red-700 active:scale-[0.98];
+    @apply btn bg-gradient-to-b from-red-500 to-red-600 text-white shadow-md shadow-red-600/25 hover:from-red-400 hover:to-red-500 active:scale-[0.97];
   }
 
   .btn-gold {
-    @apply btn bg-gold-500 text-palm-950 hover:bg-gold-600 shadow-sm;
+    @apply btn bg-gradient-to-b from-gold-400 to-gold-500 text-palm-950 shadow-md shadow-gold-500/30 hover:from-gold-300 hover:to-gold-400 active:scale-[0.97];
   }
 
   .badge {
@@ -102,7 +113,7 @@
     @apply px-4 py-3.5 border-b border-sage-100 text-palm-800;
   }
   .table-base tbody tr {
-    @apply transition-colors hover:bg-sage-50/50;
+    @apply transition-colors hover:bg-palm-50/60;
   }
 }
 
@@ -125,5 +136,24 @@
       rgba(213, 221, 211, 0.2) 100%
     );
     background-size: 200% 100%;
+  }
+  /* نص بتدرّج أخضر ← ذهبي */
+  .text-gradient {
+    background-image: linear-gradient(90deg, #386438, #c08f2d);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+/* لو المستخدم مفعّل "تقليل الحركة" في جهازه: نوقف كل الأنيميشن */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
