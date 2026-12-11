@@ -532,7 +532,7 @@ def customer_balances(p):
     columns = [
         col('customer', 'العميل'), col('sales_count', 'عدد العمليات', 'number'),
         col('sales_egp', 'إجمالي المبيعات (جنيه)', 'money'),
-        col('collected_egp', 'المحصّل (جنيه)', 'money'),
+        col('collected_egp', 'المدفوع(جنيه)', 'money'),
         col('remaining_egp', 'المتبقي على العميل (جنيه)', 'money'),
     ]
     return build(columns, rows, total_of(
@@ -549,7 +549,7 @@ REPORTS = {
     'issues': ('تقرير الصادر', 'المبيعات والربح خلال الفترة', issues_report),
     'conversions': ('تقرير التحويل', 'تحويل كراتين 3.5 كجم إلى 1 كجم', conversions_report),
     'supplier-deliveries': ('سجل تسليمات الموردين', 'ما استلمناه من كل مورد', supplier_deliveries),
-    'customer-balances': ('أرصدة العملاء', 'المبيعات والمحصّل والمتبقي لكل عميل', customer_balances),
+    'customer-balances': ('أرصدة العملاء', 'المبيعات والمدفوعوالمتبقي لكل عميل', customer_balances),
     'movements': ('تقرير سجل الحركات', 'كل حركات المخزن', movements_report),
     'movement-statement': ('كشف الحركة', 'افتتاحي / وارد / تحويل / صادر / ختامي', movement_statement),
     'profit-loss': ('الأرباح والخسائر', 'الربح ونسبته بالشحنة أو المورد أو العميل أو الصنف', profit_loss),
