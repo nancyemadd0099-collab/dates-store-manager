@@ -161,7 +161,7 @@ export default function DashboardLayout({ children }: { children?: ReactNode }) 
   return (
     <div className="min-h-screen">
       {/* السايدبار (شاشات كبيرة) */}
-      <aside className="fixed inset-y-0 right-0 z-30 hidden w-64 flex-col bg-gradient-to-b from-palm-800 via-palm-800 to-palm-900 shadow-xl lg:flex">
+      <aside className="fixed inset-y-0 right-0 z-30 hidden w-64 flex-col print:!hidden bg-gradient-to-b from-palm-800 via-palm-800 to-palm-900 shadow-xl lg:flex">
         <div className="border-b border-palm-700/60 px-5 py-5">
           <BrandLogo />
         </div>
@@ -194,8 +194,8 @@ export default function DashboardLayout({ children }: { children?: ReactNode }) 
         </div>
       )}
 
-      <div className="lg:pr-64">
-        <header className="sticky top-0 z-20 border-b border-sage-200/70 bg-cream-50/80 backdrop-blur-xl">
+      <div className="lg:pr-64 print:!pr-0">
+        <header className="sticky top-0 z-20 print:hidden border-b border-sage-200/70 bg-cream-50/80 backdrop-blur-xl">
           <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
             <div className="flex items-center gap-3">
               <button
@@ -258,7 +258,7 @@ export default function DashboardLayout({ children }: { children?: ReactNode }) 
         </header>
 
         {/* pb-28 على الموبايل: علشان الشريط السفلي ما يغطيش آخر المحتوى */}
-        <main className="px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-8">
+        <main className="px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-8 print:!p-0">
           {/* key = الرابط: كل صفحة بتدخل بحركة ناعمة */}
           <div key={location.pathname} className="animate-fade-in">
             {children ?? <Outlet />}
@@ -266,7 +266,9 @@ export default function DashboardLayout({ children }: { children?: ReactNode }) 
         </main>
       </div>
 
-      <BottomNav onMore={() => setMobileOpen(true)} />
+      <div className="print:hidden">
+        <BottomNav onMore={() => setMobileOpen(true)} />
+      </div>
     </div>
   );
 }

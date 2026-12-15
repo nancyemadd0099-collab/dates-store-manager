@@ -20,6 +20,7 @@ interface ServerTableProps<T> {
   emptyTitle: string;
   emptyDescription?: string;
   emptyAction?: ReactNode;
+  compactPaginationOnMobile?: boolean;
 }
 
 export default function ServerTable<T>({
@@ -33,6 +34,7 @@ export default function ServerTable<T>({
   emptyTitle,
   emptyDescription,
   emptyAction,
+  compactPaginationOnMobile,
 }: ServerTableProps<T>) {
   const { data, isPending, isError, error, refetch, isPlaceholderData } = query;
 
@@ -62,6 +64,7 @@ export default function ServerTable<T>({
             onChange={onPageChange}
             total={data.count}
             pageSize={pageSize}
+            compactOnMobile={compactPaginationOnMobile}
           />
         </div>
       ) : null}

@@ -19,8 +19,7 @@ def send_password_reset_email(user):
         f'أهلًا {user.display_name or user.username}،\n\n'
         f'وصلنا طلب لتغيير كلمة المرور لحسابك في {settings.SITE_NAME}.\n'
         f'اضغط على الرابط التالي لاختيار كلمة مرور جديدة (صالح لمدة {minutes} دقيقة):\n\n'
-        f'{link}\n\n'
-        'لو أنت مطلبتش ده، تجاهل الرسالة وكلمة المرور القديمة هتفضل شغالة.'
+        f'{link}'
     )
     send_mail(
         f'{settings.SITE_NAME}: تغيير كلمة المرور', body,

@@ -70,6 +70,44 @@
   .input {
     @apply w-full rounded-xl border border-sage-200 bg-white px-3.5 py-2.5 text-sm text-palm-900 placeholder:text-sage-400 transition-all focus:border-palm-500 focus:outline-none focus:ring-4 focus:ring-palm-500/15;
   }
+    .select {
+    @apply min-w-0 max-w-full cursor-pointer appearance-none truncate bg-no-repeat pl-9;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235d7059' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>");
+    background-position: left 0.75rem center;
+    background-size: 16px 16px;
+  }
+  .select:disabled {
+    @apply cursor-not-allowed bg-sage-50 opacity-70;
+  }
+  @media (max-width: 639px) {
+    .select {
+      font-size: 16px;
+    }
+  }
+
+  .modal-footer {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+    gap: 0.5rem;
+    padding-bottom: max(0.875rem, env(safe-area-inset-bottom));
+  }
+  .modal-footer > .btn {
+    min-width: 0;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.35;
+  }
+  @media (min-width: 640px) {
+    .modal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-bottom: 0.875rem;
+    }
+    .modal-footer > .btn {
+      white-space: nowrap;
+    }
+  }
 
   .label {
     @apply mb-1.5 block text-sm font-medium text-palm-800;
@@ -156,4 +194,39 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ===== الطباعة (التقارير) ===== */
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  html, body { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-header { margin-bottom: 10px; border-bottom: 2px solid #2f4a2a; padding-bottom: 8px; }
+  .print-header-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .print-brand { display: flex; align-items: center; gap: 10px; }
+  .print-logo { height: 44px; width: 44px; border-radius: 8px; object-fit: cover; }
+  .print-facility { font-size: 18px; font-weight: 800; color: #1f3a1b; }
+  .print-sub, .print-meta { font-size: 11px; color: #555; }
+  .print-title { margin-top: 8px; font-size: 16px; font-weight: 700; color: #111; }
+  .print-period { margin-top: 2px; font-size: 11px; color: #444; }
+  .report-print table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+  .report-print th, .report-print td { border: 1px solid #c9d1c6; padding: 4px 6px !important; white-space: normal !important; color: #111 !important; }
+  .report-print thead { display: table-header-group; }
+  .report-print thead th { background: #e9eee6 !important; font-weight: 700; letter-spacing: 0; text-transform: none; }
+  .report-print tfoot { display: table-row-group; }
+  .report-print tfoot td { background: #f1f4ef !important; font-weight: 800; border-top: 2px solid #2f4a2a; }
+  .report-print tr { break-inside: avoid; }
+  .print-footer { margin-top: 28px; justify-content: space-between; font-size: 11px; color: #333; }
+}
+
+/* قايمة الاختيار على الموبايل: بتطلع من تحت */
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.sheet-up {
+  animation: sheet-up 0.22s cubic-bezier(0.32, 0.72, 0, 1);
 }

@@ -6,6 +6,7 @@ import {
   ClipboardList,
   FileDown,
   FileText,
+  Printer,
   History,
   Layers,
   PackageMinus,
@@ -16,7 +17,7 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import { useReportQuery, useReportSummaryQuery, useReportsListQuery } from '@/api/hooks';
+import { useReportQuery, useReportSummaryQuery, useReportsListQuery, useSettingsQuery } from '@/api/hooks';
 import { useCustomerOptions, useSupplierOptions, useVarietyOptions } from '@/api/pickers';
 import { handleMutationError, reportsApi } from '@/api/resources';
 import PageHeader from '@/components/ui/PageHeader';
@@ -29,6 +30,8 @@ import StatCard from '@/components/ui/StatCard';
 import ReportTable from '@/components/reports/ReportTable';
 import { Checkbox, Field, Select, TextInput } from '@/components/ui/Field';
 import { toast } from '@/components/ui/Toast';
+import { mediaPath } from '@/lib/media';
+import { BRAND } from '@/config/brand';
 import { formatDate, formatMoney, formatNumber, num, todayISO } from '@/lib/format';
 
 const ICONS: Record<string, LucideIcon> = {
@@ -71,6 +74,9 @@ export default function ReportsPage() {
   const [includeEmpty, setIncludeEmpty] = useState(false);
   const [exporting, setExporting] = useState(false);
 
+  const settingsQ = useSettingsQuery();
+  const facilityName = settingsQ.data?.facility_name || BRAND.name;
+  const logo = mediaPath(settingsQ.data?.logo);
   const listQ = useReportsListQuery();
   const varieties = useVarietyOptions(false);
   const suppliers = useSupplierOptions(false);
@@ -117,20 +123,53 @@ export default function ReportsPage() {
   const s = summaryQ.data;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 print:space-y-0">
+      {/* ترويسة الطباعة: بتظهر في الورق بس */}
+      <div className="print-header hidden print:block">
+        <div className="print-header-row">
+          <div className="print-brand">
+            {logo && <img src={logo} alt="" className="print-logo" />}
+            <div>
+              <div className="print-facility">{facilityName}</div>
+              <div className="print-sub">{BRAND.tagline}</div>
+            </div>
+          </div>
+          <div className="print-meta">
+            <div>تاريخ الطباعة: {formatDate(todayISO())}</div>
+          </div>
+        </div>
+        <h1 className="print-title">{data?.title ?? active?.title ?? 'التقرير'}</h1>
+        {data && !switching && (
+          <p className="print-period">
+            الفترة: {formatDate(data.filters.date_from)} — {formatDate(data.filters.date_to)} · {formatNumber(data.rows.length)} صف
+          </p>
+        )}
+      </div>
+
+      <div className="space-y-6 print:hidden">
       <PageHeader
         title="التقارير"
         description="تقارير المخزون والمبيعات والأرباح. كل المبالغ بالجنيه المصري (ما عدا الوارد: بالريال وبالجنيه)"
         action={
-          <Button
-            variant="secondary"
-            icon={<FileDown className="h-4 w-4" />}
-            onClick={exportCsv}
-            loading={exporting}
-            disabled={!data || datesInvalid || switching}
-          >
-            تصدير CSV
-          </Button>
+          <>
+            <Button
+              variant="secondary"
+              icon={<Printer className="h-4 w-4" />}
+              onClick={() => window.print()}
+              disabled={!data || datesInvalid || switching || data.rows.length === 0}
+            >
+              طباعة
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<FileDown className="h-4 w-4" />}
+              onClick={exportCsv}
+              loading={exporting}
+              disabled={!data || datesInvalid || switching}
+            >
+              تصدير CSV
+            </Button>
+          </>
         }
       />
 
@@ -285,8 +324,11 @@ export default function ReportsPage() {
         </div>
       )}
 
+      </div>
+
       {/* التقرير نفسه */}
-      <Card className="p-5">
+      <Card className="p-5 print:border-0 print:p-0 print:shadow-none">
+        <div className="print:hidden">
         <SectionHeader
           title={data?.title ?? active?.title ?? 'التقرير'}
           subtitle={
@@ -296,7 +338,8 @@ export default function ReportsPage() {
           }
           icon={<FileText className="h-5 w-5" />}
         />
-        <div className="mt-4">
+        </div>
+        <div className="mt-4 print:mt-2">
           {datesInvalid ? (
             <EmptyState title="الفترة غير صحيحة" description="تاريخ البداية لازم يكون قبل تاريخ النهاية" />
           ) : reportQ.isPending || switching ? (
@@ -312,6 +355,10 @@ export default function ReportsPage() {
           ) : data ? (
             <ReportTable data={data} dimmed={reportQ.isPlaceholderData} />
           ) : null}
+        </div>
+        <div className="print-footer hidden print:flex">
+          <span>المسؤول: ........................</span>
+          <span>التوقيع: ........................</span>
         </div>
       </Card>
     </div>

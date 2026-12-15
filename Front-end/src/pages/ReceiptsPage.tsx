@@ -13,11 +13,13 @@ import type { Column } from '@/components/ui/DataTable';
 import { Field, Select, TextInput, Textarea } from '@/components/ui/Field';
 import { toast } from '@/components/ui/Toast';
 import { useDebounce } from '@/lib/useDebounce';
+import { useMediaQuery } from '@/lib/useMediaQuery';
 import { BIG_CARTON_KG, CARTONS_PER_MASTER } from '@/lib/rules';
 import { formatDate, formatKg, formatMoney, formatNumber, num, todayISO } from '@/lib/format';
 import type { Receipt, ReceiptWrite } from '@/types';
 
 const PAGE_SIZE = 10;
+const MOBILE_PAGE_SIZE = 3;
 
 interface HeaderForm {
   date: string;
@@ -505,6 +507,9 @@ export default function ReceiptsPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
+  const isMobile = useMediaQuery('(max-width: 767px)');
+  const pageSize = isMobile ? MOBILE_PAGE_SIZE : PAGE_SIZE;
+  useEffect(() => setPage(1), [pageSize]);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Receipt | null>(null);
@@ -519,7 +524,7 @@ export default function ReceiptsPage() {
     date__gte: from,
     date__lte: to,
     page,
-    page_size: PAGE_SIZE,
+    page_size: pageSize,
   });
 
   const invalidate = useInvalidateAll();
@@ -706,7 +711,8 @@ export default function ReceiptsPage() {
         columns={columns}
         page={page}
         onPageChange={setPage}
-        pageSize={PAGE_SIZE}
+        pageSize={pageSize}
+        compactPaginationOnMobile
         onRowClick={(r) => setViewTarget(r)}
         emptyIcon={<PackagePlus className="h-7 w-7" />}
         emptyTitle="لا توجد شحنات واردة"

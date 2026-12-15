@@ -4,9 +4,10 @@ interface PaginationProps {
   onChange: (p: number) => void;
   total: number;
   pageSize: number;
+  compactOnMobile?: boolean;
 }
 
-export default function Pagination({ page, pageCount, onChange, total, pageSize }: PaginationProps) {
+export default function Pagination({ page, pageCount, onChange, total, pageSize, compactOnMobile }: PaginationProps) {
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
 
@@ -19,7 +20,7 @@ export default function Pagination({ page, pageCount, onChange, total, pageSize 
         <button
           onClick={() => onChange(Math.max(1, page - 1))}
           disabled={page <= 1}
-          className="rounded-md px-2.5 py-1.5 text-xs font-medium text-palm-700 transition-colors hover:bg-sage-100 disabled:opacity-40"
+          className={`rounded-md px-2.5 py-1.5 text-xs font-medium text-palm-700 transition-colors hover:bg-sage-100 disabled:opacity-40 ${compactOnMobile ? 'border border-sage-200 px-4 py-2 sm:border-0 sm:px-2.5 sm:py-1.5' : ''}`}
         >
           السابق
         </button>
@@ -34,8 +35,8 @@ export default function Pagination({ page, pageCount, onChange, total, pageSize 
               key={p}
               onClick={() => onChange(p)}
               className={`h-8 w-8 rounded-md text-xs font-semibold transition-colors ${
-                p === page ? 'bg-palm-700 text-cream-50' : 'text-palm-700 hover:bg-sage-100'
-              }`}
+                compactOnMobile ? 'hidden sm:block ' : ''
+              }${p === page ? 'bg-palm-700 text-cream-50' : 'text-palm-700 hover:bg-sage-100'}`}
             >
               {p}
             </button>
@@ -44,7 +45,7 @@ export default function Pagination({ page, pageCount, onChange, total, pageSize 
         <button
           onClick={() => onChange(Math.min(pageCount, page + 1))}
           disabled={page >= pageCount}
-          className="rounded-md px-2.5 py-1.5 text-xs font-medium text-palm-700 transition-colors hover:bg-sage-100 disabled:opacity-40"
+          className={`rounded-md px-2.5 py-1.5 text-xs font-medium text-palm-700 transition-colors hover:bg-sage-100 disabled:opacity-40 ${compactOnMobile ? 'border border-sage-200 px-4 py-2 sm:border-0 sm:px-2.5 sm:py-1.5' : ''}`}
         >
           التالي
         </button>

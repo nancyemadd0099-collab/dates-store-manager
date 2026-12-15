@@ -1,4 +1,7 @@
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react';
+
+// قايمة الاختيار الموحّدة (موبايل + كمبيوتر) موجودة في SelectMenu.tsx
+export { Select } from './SelectMenu';
 
 interface FieldProps {
   label?: string;
@@ -41,14 +44,6 @@ export function TextInput({ icon, className = '', ...rest }: TextInputProps) {
     );
   }
   return <input className={`input ${className}`} {...rest} />;
-}
-
-export function Select({ className = '', children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return (
-    <select className={`input appearance-none bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%235d7059%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22><path d=%22M6 9l6 6 6-6%22/></svg>')] bg-[left-0.75rem_center] bg-no-repeat pl-9 ${className}`} {...rest}>
-      {children}
-    </select>
-  );
 }
 
 export function Textarea({ className = '', ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {

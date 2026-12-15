@@ -46,10 +46,10 @@ export default function ReportTable({ data, dimmed = false }: { data: ReportData
 
   return (
     <div
-      className={`max-h-[70vh] overflow-auto transition-opacity ${dimmed ? 'opacity-60' : ''}`}
+      className={`report-print max-h-[70vh] overflow-auto transition-opacity print:max-h-none print:overflow-visible ${dimmed ? 'opacity-60' : ''}`}
     >
       {/* رأس الجدول ثابت وإنت بتعمل scroll */}
-      <table className="table-base [&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:!bg-sage-50">
+      <table className="table-base [&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:!bg-sage-50 print:[&_th]:static">
         <thead>
           <tr>
             {columns.map((c) => (
