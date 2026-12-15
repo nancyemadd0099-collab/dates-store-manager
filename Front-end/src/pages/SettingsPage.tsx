@@ -11,6 +11,7 @@ import { Field, TextInput } from '@/components/ui/Field';
 import { toast } from '@/components/ui/Toast';
 import { BRAND } from '@/config/brand';
 import { mediaPath } from '@/lib/media';
+import BrandImage from '@/components/ui/BrandImage';
 import { todayISO } from '@/lib/format';
 
 const PREFIX_RE = /^[A-Z0-9]{2,6}$/;
@@ -198,10 +199,14 @@ export default function SettingsPage() {
               <Field label="الشعار" error={errors.logo} hint="صورة PNG أو JPG، بحد أقصى 2 ميجا">
                 <div className="flex items-center gap-4">
                   <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-palm-700 text-gold-400">
-                    {logoSrc ? (
-                      <img src={logoSrc} alt="الشعار" className="h-full w-full object-cover" />
+                    {preview ? (
+                      <img src={preview} alt="الشعار" className="h-full w-full object-cover" />
                     ) : (
-                      <ImageIcon className="h-7 w-7" />
+                      <BrandImage
+                        uploaded={mediaPath(data?.logo)}
+                        className="h-full w-full object-cover"
+                        fallback={<ImageIcon className="h-7 w-7" />}
+                      />
                     )}
                   </div>
                   <div>

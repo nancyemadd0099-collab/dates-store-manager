@@ -1,0 +1,74 @@
+# نسخة احتياطية يومية من قاعدة البيانات (Neon) — مشفّرة، وبتتحفظ 30 يوم في تبويب Actions
+# لازم المستودع يكون Private، وتضيفي Secrets: DATABASE_URL و BACKUP_PASSPHRASE (الشرح في الرسالة)
+name: Database backup
+
+on:
+  schedule:
+    - cron: '0 1 * * *' # كل يوم 01:00 UTC (حوالي 3-4 الفجر بتوقيت مصر)
+  workflow_dispatch: # تشغيل يدوي من تبويب Actions
+
+permissions:
+  contents: read
+
+env:
+  PG_VERSION: '17' # لازم يساوي (أو يزيد عن) إصدار Postgres في Neon
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check secrets exist
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Missing secret DATABASE_URL or BACKUP_PASSPHRASE"
+            exit 1
+          fi
+
+      - name: Install matching PostgreSQL client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq curl ca-certificates gnupg lsb-release
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /usr/share/keyrings/pgdg.gpg
+          echo "deb [signed-by=/usr/share/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "postgresql-client-${PG_VERSION}"
+          "/usr/lib/postgresql/${PG_VERSION}/bin/pg_dump" --version
+
+      - name: Dump database
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          "/usr/lib/postgresql/${PG_VERSION}/bin/pg_dump" \
+            --format=custom --no-owner --no-privileges \
+            --dbname="$DATABASE_URL" --file=backup.dump
+
+      - name: Verify the dump is readable and not empty
+        run: |
+          SIZE=$(stat -c%s backup.dump)
+          echo "dump size: $SIZE bytes"
+          [ "$SIZE" -gt 10000 ] || { echo "::error::Dump is suspiciously small"; exit 1; }
+          "/usr/lib/postgresql/${PG_VERSION}/bin/pg_restore" --list backup.dump > toc.txt
+          grep -q "TABLE DATA public inventory_" toc.txt || { echo "::error::inventory tables not found in dump"; exit 1; }
+          grep -q "TABLE DATA public accounts_user" toc.txt || { echo "::error::users table not found in dump"; exit 1; }
+
+      - name: Encrypt (AES-256)
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          STAMP=$(date -u +%Y-%m-%d_%H-%M)
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" \
+              --symmetric --cipher-algo AES256 --output "elshafei-db-${STAMP}.dump.gpg" backup.dump
+          rm -f backup.dump toc.txt
+          ls -la
+
+      - name: Upload backup (kept 30 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup
+          path: elshafei-db-*.dump.gpg
+          retention-days: 30
+          if-no-files-found: error

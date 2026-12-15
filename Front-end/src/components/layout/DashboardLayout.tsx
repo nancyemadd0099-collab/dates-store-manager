@@ -16,6 +16,7 @@ import { useAuth } from '@/store/AuthContext';
 import { useSettingsQuery } from '@/api/hooks';
 import { BRAND } from '@/config/brand';
 import { mediaPath } from '@/lib/media';
+import BrandImage from '@/components/ui/BrandImage';
 import { NAV_ITEMS, NAV_GROUPS, pageTitle } from '@/config/navigation';
 
 function BrandLogo() {
@@ -25,16 +26,18 @@ function BrandLogo() {
   return (
     <div className="flex items-center gap-2.5">
       <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-palm-700 text-gold-400 shadow-md shadow-palm-950/30">
-        {logo ? (
-          <img src={logo} alt="" className="h-full w-full object-cover" />
-        ) : (
-          <svg viewBox="0 0 64 64" className="h-6 w-6" fill="currentColor">
-            <path d="M32 8c-1 3 .8 5.6 1.8 7-2.4-1-5.4-1-7.6.6 1 4.8 5 8.4 9.4 8.4 5 0 9-3.8 9.6-8.8-2.2-1.4-5-1.6-7.4-.6.8-2.4.8-4.8-.2-6.6z" />
-            <rect x="30" y="26" width="4" height="22" rx="2" />
-            <ellipse cx="24" cy="46" rx="6" ry="8" />
-            <ellipse cx="40" cy="46" rx="6" ry="8" />
-          </svg>
-        )}
+        <BrandImage
+          uploaded={logo}
+          className="h-full w-full object-cover"
+          fallback={
+            <svg viewBox="0 0 64 64" className="h-6 w-6" fill="currentColor">
+              <path d="M32 8c-1 3 .8 5.6 1.8 7-2.4-1-5.4-1-7.6.6 1 4.8 5 8.4 9.4 8.4 5 0 9-3.8 9.6-8.8-2.2-1.4-5-1.6-7.4-.6.8-2.4.8-4.8-.2-6.6z" />
+              <rect x="30" y="26" width="4" height="22" rx="2" />
+              <ellipse cx="24" cy="46" rx="6" ry="8" />
+              <ellipse cx="40" cy="46" rx="6" ry="8" />
+            </svg>
+          }
+        />
       </div>
       <div className="min-w-0">
         <p className="truncate text-base font-bold leading-tight text-cream-50">{name}</p>

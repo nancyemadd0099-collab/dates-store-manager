@@ -31,6 +31,7 @@ import ReportTable from '@/components/reports/ReportTable';
 import { Checkbox, Field, Select, TextInput } from '@/components/ui/Field';
 import { toast } from '@/components/ui/Toast';
 import { mediaPath } from '@/lib/media';
+import BrandImage from '@/components/ui/BrandImage';
 import { BRAND } from '@/config/brand';
 import { formatDate, formatMoney, formatNumber, num, todayISO } from '@/lib/format';
 
@@ -128,7 +129,7 @@ export default function ReportsPage() {
       <div className="print-header hidden print:block">
         <div className="print-header-row">
           <div className="print-brand">
-            {logo && <img src={logo} alt="" className="print-logo" />}
+            <BrandImage uploaded={logo} className="print-logo" />
             <div>
               <div className="print-facility">{facilityName}</div>
               <div className="print-sub">{BRAND.tagline}</div>
