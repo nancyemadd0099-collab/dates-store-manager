@@ -96,7 +96,7 @@ class CustomerViewSet(viewsets.ModelViewSet):
 
 # ------------------------------------------------------------ الوارد
 class ReceiptViewSet(viewsets.ModelViewSet):
-    """أي مستخدم يسجّل، والتعديل والحذف لمدير النظام فقط (ومرفوض لو اتباع منها)"""
+    """أي مستخدم يسجّل ويعدّل ويحذف (الصلاحيات متساوية). التعديل مرفوض لو الدفعة اتباع منها"""
     queryset = (
         Receipt.objects.select_related('supplier', 'created_by')
         .prefetch_related('items__variety', 'items__batch')
@@ -113,7 +113,7 @@ class ReceiptViewSet(viewsets.ModelViewSet):
 
 # ------------------------------------------------------------ التحويل
 class ConversionViewSet(viewsets.ModelViewSet):
-    """تحويل كراتين 3.5 كجم ← 1 كجم. أي مستخدم يسجّل، والتعديل والحذف لمدير النظام فقط"""
+    """تحويل كراتين 3.5 كجم ← 1 كجم. أي مستخدم يسجّل ويعدّل ويحذف (الصلاحيات متساوية)"""
     queryset = Conversion.objects.select_related('batch__variety', 'created_by')
     serializer_class = ConversionSerializer
     filter_backends = BACKENDS

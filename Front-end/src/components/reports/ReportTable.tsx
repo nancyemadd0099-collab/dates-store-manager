@@ -38,7 +38,16 @@ function CellView({ col, value }: { col: ReportColumn; value: Cell }) {
   const text = formatCell(value, col.kind);
   const numeric = col.kind !== 'text' && col.kind !== 'date';
   const negative = numeric && typeof value !== 'undefined' && value !== null && !Number.isNaN(Number(value)) && num(value) < 0;
-  return <span className={`${numeric ? 'tabular-nums' : ''} ${negative ? 'font-semibold text-red-600' : ''}`}>{text}</span>;
+  // أرقام المستندات والدفعات (REC-2026-0001 / SKRF-2611-01) ما تنكسرش على سطرين في الطباعة
+  const isCode = col.kind === 'text' && /^[A-Za-z]{2,6}-[A-Za-z0-9-]+$/.test(text);
+  return (
+    <span
+      dir={isCode ? 'ltr' : undefined}
+      className={`${numeric ? 'tabular-nums' : ''} ${isCode ? 'inline-block whitespace-nowrap' : ''} ${negative ? 'font-semibold text-red-600' : ''}`}
+    >
+      {text}
+    </span>
+  );
 }
 
 export default function ReportTable({ data, dimmed = false }: { data: ReportData; dimmed?: boolean }) {
