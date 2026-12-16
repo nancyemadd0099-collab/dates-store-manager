@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  PG_VERSION: '17' # لازم يساوي (أو يزيد عن) إصدار Postgres في Neon
+  PG_VERSION: '18' # لازم يساوي (أو يزيد عن) إصدار Postgres في Neon
 
 jobs:
   backup:
