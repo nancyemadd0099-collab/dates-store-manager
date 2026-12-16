@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { History, Search } from 'lucide-react';
 import { useMovementsQuery } from '@/api/hooks';
 import { useSupplierOptions, useVarietyOptions } from '@/api/pickers';
+import DateRange from '@/components/ui/DateRange';
 import PageHeader from '@/components/ui/PageHeader';
 import Badge from '@/components/ui/Badge';
 import ServerTable from '@/components/ui/ServerTable';
@@ -152,25 +153,17 @@ export default function MovementsPage() {
                   </option>
                 ))}
               </Select>
-              <TextInput
-                type="date"
-                value={from}
-                onChange={(e) => {
-                  setFrom(e.target.value);
+              <DateRange
+                from={from}
+                to={to}
+                onFromChange={(v) => {
+                  setFrom(v);
                   reset();
                 }}
-                className="w-40"
-                aria-label="من تاريخ"
-              />
-              <TextInput
-                type="date"
-                value={to}
-                onChange={(e) => {
-                  setTo(e.target.value);
+                onToChange={(v) => {
+                  setTo(v);
                   reset();
                 }}
-                className="w-40"
-                aria-label="إلى تاريخ"
               />
             </div>
           </div>

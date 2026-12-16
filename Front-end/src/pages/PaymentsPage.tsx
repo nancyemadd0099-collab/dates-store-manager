@@ -8,6 +8,7 @@ import { customersApi, handleMutationError, paymentsApi } from '@/api/resources'
 import PageHeader from '@/components/ui/PageHeader';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
+import DateRange from '@/components/ui/DateRange';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import ServerTable from '@/components/ui/ServerTable';
@@ -655,25 +656,17 @@ export default function PaymentsPage() {
                 </option>
               ))}
             </Select>
-            <TextInput
-              type="date"
-              value={from}
-              onChange={(e) => {
-                setFrom(e.target.value);
+            <DateRange
+              from={from}
+              to={to}
+              onFromChange={(v) => {
+                setFrom(v);
                 setPage(1);
               }}
-              className="w-40"
-              aria-label="من تاريخ"
-            />
-            <TextInput
-              type="date"
-              value={to}
-              onChange={(e) => {
-                setTo(e.target.value);
+              onToChange={(v) => {
+                setTo(v);
                 setPage(1);
               }}
-              className="w-40"
-              aria-label="إلى تاريخ"
             />
           </div>
         }

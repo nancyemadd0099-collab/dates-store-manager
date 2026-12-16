@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import { Eye, PackageMinus, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Eye, PackageMinus, Pencil, Plus, Printer, Search, Trash2 } from 'lucide-react';
 import { useApiMutation, useInvalidateAll, useIssuesQuery } from '@/api/hooks';
 import { useCustomerOptions, useVarietyOptions } from '@/api/pickers';
 import { batchesApi, handleMutationError, issuesApi } from '@/api/resources';
 import PageHeader from '@/components/ui/PageHeader';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
+import InvoicePrint from '@/components/print/InvoicePrint';
+import { printInvoice } from '@/lib/printInvoice';
+import DateRange from '@/components/ui/DateRange';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import ServerTable from '@/components/ui/ServerTable';
@@ -532,6 +535,9 @@ function IssueViewModal({
           <Button variant="secondary" onClick={onClose}>
             إغلاق
           </Button>
+          <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={printInvoice}>
+            طباعة الفاتورة
+          </Button>
           <Button variant="secondary" icon={<Pencil className="h-4 w-4" />} onClick={() => onEdit(issue)}>
             تعديل
           </Button>
@@ -541,6 +547,39 @@ function IssueViewModal({
         </>
       }
     >
+      <InvoicePrint
+        title="فاتورة بيع"
+        reference={issue.reference}
+        date={issue.date}
+        meta={[
+          ['العميل', issue.customer_name],
+          ['التاريخ', formatDate(issue.date)],
+        ]}
+        columns={['الصنف', 'كراتين 3.5 كجم', 'سعر الكرتونة', 'كراتين 1 كجم', 'سعر الكرتونة', 'الإجمالي']}
+        rows={issue.items.map((i) => [
+          i.variety_name,
+          formatNumber(i.big_cartons),
+          i.big_cartons ? formatMoney(i.big_price) : '—',
+          formatNumber(i.small_cartons),
+          i.small_cartons ? formatMoney(i.small_price) : '—',
+          formatMoney(i.line_revenue),
+        ])}
+        totals={[
+          'الإجمالي',
+          formatNumber(issue.total_big_cartons),
+          '',
+          formatNumber(issue.total_small_cartons),
+          '',
+          formatMoney(issue.total_revenue),
+        ]}
+        summary={[
+          ['إجمالي الفاتورة', formatMoney(issue.total_revenue)],
+          ['المدفوع', formatMoney(issue.total_paid)],
+          ['الباقي', formatMoney(remaining)],
+        ]}
+        notes={issue.notes}
+        signatures={['توقيع المستلم', 'توقيع البائع']}
+      />
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {[
@@ -811,25 +850,17 @@ export default function IssuesPage() {
                 </option>
               ))}
             </Select>
-            <TextInput
-              type="date"
-              value={from}
-              onChange={(e) => {
-                setFrom(e.target.value);
+            <DateRange
+              from={from}
+              to={to}
+              onFromChange={(v) => {
+                setFrom(v);
                 setPage(1);
               }}
-              className="w-40"
-              aria-label="من تاريخ"
-            />
-            <TextInput
-              type="date"
-              value={to}
-              onChange={(e) => {
-                setTo(e.target.value);
+              onToChange={(v) => {
+                setTo(v);
                 setPage(1);
               }}
-              className="w-40"
-              aria-label="إلى تاريخ"
             />
           </div>
         }

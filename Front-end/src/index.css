@@ -70,7 +70,10 @@
   .input {
     @apply w-full rounded-xl border border-sage-200 bg-white px-3.5 py-2.5 text-sm text-palm-900 placeholder:text-sage-400 transition-all focus:border-palm-500 focus:outline-none focus:ring-4 focus:ring-palm-500/15;
   }
-    .select {
+
+  /* قوائم الاختيار (كل الـ Select في المشروع): سهم ثابت على الشمال (RTL)، النص الطويل يتقص بنقط،
+     ولا تتخطى عرض الشاشة. القائمة نفسها بتتفتح وتتقفل بالضغط بره بواسطة المتصفح/الموبايل. */
+  .select {
     @apply min-w-0 max-w-full cursor-pointer appearance-none truncate bg-no-repeat pl-9;
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235d7059' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>");
     background-position: left 0.75rem center;
@@ -79,12 +82,15 @@
   .select:disabled {
     @apply cursor-not-allowed bg-sage-50 opacity-70;
   }
+  /* iOS بيعمل zoom تلقائي لو خط الحقل أصغر من 16px: نثبّته 16px على الموبايل */
   @media (max-width: 639px) {
     .select {
       font-size: 16px;
     }
   }
 
+  /* أزرار تذييل النوافذ: على الموبايل شبكة بتتوزع وتلف لسطر تاني بدل ما تطلع بره الشاشة،
+     وعلى الشاشات الأكبر صف واحد زي الأول */
   .modal-footer {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
@@ -195,27 +201,181 @@
     scroll-behavior: auto !important;
   }
 }
-
 /* ===== الطباعة (التقارير) ===== */
 @media print {
-  @page { size: A4 landscape; margin: 12mm; }
-  html, body { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .print-header { margin-bottom: 10px; border-bottom: 2px solid #2f4a2a; padding-bottom: 8px; }
-  .print-header-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .print-brand { display: flex; align-items: center; gap: 10px; }
-  .print-logo { height: 44px; width: 44px; border-radius: 8px; object-fit: cover; }
-  .print-facility { font-size: 18px; font-weight: 800; color: #1f3a1b; }
-  .print-sub, .print-meta { font-size: 11px; color: #555; }
-  .print-title { margin-top: 8px; font-size: 16px; font-weight: 700; color: #111; }
-  .print-period { margin-top: 2px; font-size: 11px; color: #444; }
-  .report-print table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
-  .report-print th, .report-print td { border: 1px solid #c9d1c6; padding: 4px 6px !important; white-space: normal !important; color: #111 !important; }
-  .report-print thead { display: table-header-group; }
-  .report-print thead th { background: #e9eee6 !important; font-weight: 700; letter-spacing: 0; text-transform: none; }
-  .report-print tfoot { display: table-row-group; }
-  .report-print tfoot td { background: #f1f4ef !important; font-weight: 800; border-top: 2px solid #2f4a2a; }
-  .report-print tr { break-inside: avoid; }
-  .print-footer { margin-top: 28px; justify-content: space-between; font-size: 11px; color: #333; }
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-header {
+    margin-bottom: 10px;
+    border-bottom: 2px solid #2f4a2a;
+    padding-bottom: 8px;
+  }
+  .print-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .print-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .print-logo {
+    height: 44px;
+    width: 44px;
+    border-radius: 8px;
+    object-fit: cover;
+  }
+  .print-facility {
+    font-size: 18px;
+    font-weight: 800;
+    color: #1f3a1b;
+  }
+  .print-sub,
+  .print-meta {
+    font-size: 11px;
+    color: #555;
+  }
+  .print-title {
+    margin-top: 8px;
+    font-size: 16px;
+    font-weight: 700;
+    color: #111;
+  }
+  .print-period {
+    margin-top: 2px;
+    font-size: 11px;
+    color: #444;
+  }
+  .report-print table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10.5px;
+  }
+  .report-print th,
+  .report-print td {
+    border: 1px solid #c9d1c6;
+    padding: 4px 6px !important;
+    white-space: normal !important;
+    color: #111 !important;
+  }
+  .report-print thead {
+    display: table-header-group; /* الترويسة تتكرر في كل صفحة */
+  }
+  .report-print thead th {
+    background: #e9eee6 !important;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .report-print tfoot {
+    display: table-row-group; /* الإجمالي مرة واحدة في آخر التقرير */
+  }
+  .report-print tfoot td {
+    background: #f1f4ef !important;
+    font-weight: 800;
+    border-top: 2px solid #2f4a2a;
+  }
+  .report-print tr {
+    break-inside: avoid;
+  }
+  .print-footer {
+    margin-top: 28px;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #333;
+  }
+}
+
+/* ===== طباعة الفواتير (عميل / مورد) ===== */
+@page invoice {
+  size: A4 portrait;
+  margin: 12mm;
+}
+@media print {
+  /* لما فاتورة بتتطبع: نخفي كل حاجة غير الفاتورة */
+  body.printing-invoice > *:not(.invoice-print-root) {
+    display: none !important;
+  }
+  body.printing-invoice .invoice-print-root {
+    display: block !important;
+    page: invoice;
+  }
+  .invoice-meta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 16px;
+    margin: 10px 0;
+    font-size: 12px;
+  }
+  .invoice-meta-k {
+    color: #555;
+  }
+  .invoice-meta-v {
+    font-weight: 700;
+    color: #111;
+  }
+  .invoice-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+  }
+  .invoice-table th,
+  .invoice-table td {
+    border: 1px solid #c9d1c6;
+    padding: 5px 6px;
+    text-align: right;
+    color: #111;
+  }
+  .invoice-table thead {
+    display: table-header-group;
+  }
+  .invoice-table thead th {
+    background: #e9eee6 !important;
+    font-weight: 700;
+  }
+  .invoice-table tfoot {
+    display: table-row-group;
+  }
+  .invoice-table tfoot td {
+    background: #f1f4ef !important;
+    font-weight: 800;
+    border-top: 2px solid #2f4a2a;
+  }
+  .invoice-table tr {
+    break-inside: avoid;
+  }
+  .invoice-summary {
+    margin: 12px 0 0 auto;
+    width: 55%;
+    font-size: 12px;
+    break-inside: avoid;
+  }
+  .invoice-summary div {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1px solid #ddd;
+    padding: 4px 2px;
+  }
+  .invoice-notes {
+    margin-top: 12px;
+    font-size: 11px;
+    color: #333;
+  }
+  .invoice-sign {
+    display: flex;
+    break-inside: avoid;
+    margin-top: 48px;
+  }
 }
 
 /* قايمة الاختيار على الموبايل: بتطلع من تحت */

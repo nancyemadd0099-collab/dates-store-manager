@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Eye, PackagePlus, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Eye, PackagePlus, Pencil, Plus, Printer, Search, Trash2 } from 'lucide-react';
 import { useApiMutation, useInvalidateAll, useReceiptsQuery } from '@/api/hooks';
 import { useSupplierOptions, useVarietyOptions } from '@/api/pickers';
 import { handleMutationError, receiptsApi } from '@/api/resources';
 import PageHeader from '@/components/ui/PageHeader';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
+import InvoicePrint from '@/components/print/InvoicePrint';
+import { printInvoice } from '@/lib/printInvoice';
+import DateRange from '@/components/ui/DateRange';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import ServerTable from '@/components/ui/ServerTable';
@@ -19,7 +22,7 @@ import { formatDate, formatKg, formatMoney, formatNumber, num, todayISO } from '
 import type { Receipt, ReceiptWrite } from '@/types';
 
 const PAGE_SIZE = 10;
-const MOBILE_PAGE_SIZE = 3;
+const MOBILE_PAGE_SIZE = 3; // على الموبايل (عرض البطاقات): 3 شحنات في الصفحة
 
 interface HeaderForm {
   date: string;
@@ -436,6 +439,9 @@ function ReceiptViewModal({
           <Button variant="secondary" onClick={onClose}>
             إغلاق
           </Button>
+          <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={printInvoice}>
+            طباعة الفاتورة
+          </Button>
           <Button variant="secondary" icon={<Pencil className="h-4 w-4" />} onClick={() => onEdit(receipt)}>
             تعديل
           </Button>
@@ -445,6 +451,31 @@ function ReceiptViewModal({
         </>
       }
     >
+      <InvoicePrint
+        title="فاتورة مورّد (شحنة واردة)"
+        reference={receipt.reference}
+        date={receipt.date}
+        meta={info}
+        columns={['الصنف', 'الماستر', 'الكراتين', 'الوزن', 'السعر بالريال', 'السعر بالجنيه']}
+        rows={receipt.items.map((i) => [
+          i.variety_name,
+          formatNumber(i.masters),
+          formatNumber(i.cartons),
+          formatKg(i.weight_kg),
+          formatMoney(i.total_price_sar, 'SAR'),
+          formatMoney(i.line_cost_egp),
+        ])}
+        totals={[
+          'الإجمالي',
+          formatNumber(receipt.total_masters),
+          formatNumber(receipt.total_cartons),
+          formatKg(receipt.total_weight_kg),
+          formatMoney(receipt.total_cost_sar, 'SAR'),
+          formatMoney(receipt.total_cost_egp),
+        ]}
+        notes={receipt.notes}
+        signatures={['توقيع المُسلِّم', 'توقيع المستلم']}
+      />
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {info.map(([label, value]) => (
@@ -507,6 +538,7 @@ export default function ReceiptsPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
+  // نفس حد الـ md اللي DataTable بيبدّل عنده بين الجدول والبطاقات
   const isMobile = useMediaQuery('(max-width: 767px)');
   const pageSize = isMobile ? MOBILE_PAGE_SIZE : PAGE_SIZE;
   useEffect(() => setPage(1), [pageSize]);
@@ -524,7 +556,7 @@ export default function ReceiptsPage() {
     date__gte: from,
     date__lte: to,
     page,
-    page_size: pageSize,
+    page_size: pageSize, // الترتيب من الباك اند: الأحدث الأول (-date, -id)
   });
 
   const invalidate = useInvalidateAll();
@@ -682,25 +714,17 @@ export default function ReceiptsPage() {
                 </option>
               ))}
             </Select>
-            <TextInput
-              type="date"
-              value={from}
-              onChange={(e) => {
-                setFrom(e.target.value);
+            <DateRange
+              from={from}
+              to={to}
+              onFromChange={(v) => {
+                setFrom(v);
                 setPage(1);
               }}
-              className="w-40"
-              aria-label="من تاريخ"
-            />
-            <TextInput
-              type="date"
-              value={to}
-              onChange={(e) => {
-                setTo(e.target.value);
+              onToChange={(v) => {
+                setTo(v);
                 setPage(1);
               }}
-              className="w-40"
-              aria-label="إلى تاريخ"
             />
           </div>
         }
