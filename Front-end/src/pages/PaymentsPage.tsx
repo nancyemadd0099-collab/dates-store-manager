@@ -682,11 +682,6 @@ export default function PaymentsPage() {
         emptyIcon={<Wallet className="h-7 w-7" />}
         emptyTitle="لا توجد تحصيلات"
         emptyDescription="جرّب تغيير الفلتر، أو سجّل تحصيلًا جديدًا"
-        emptyAction={
-          <Button icon={<Plus className="h-4 w-4" />} onClick={openAdd}>
-            تسجيل تحصيل
-          </Button>
-        }
       />
 
       <PaymentFormModal open={formOpen} editing={editing} presetCustomer={preset} onClose={() => setFormOpen(false)} />

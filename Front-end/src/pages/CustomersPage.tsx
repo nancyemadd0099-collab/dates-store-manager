@@ -308,11 +308,6 @@ export default function CustomersPage() {
         emptyIcon={<Users className="h-7 w-7" />}
         emptyTitle="لا يوجد عملاء مطابقون"
         emptyDescription="جرّب تغيير البحث أو الفلتر، أو أضف عميلًا جديدًا"
-        emptyAction={
-          <Button icon={<Plus className="h-4 w-4" />} onClick={openAdd}>
-            إضافة عميل
-          </Button>
-        }
       />
 
       <CustomerFormModal open={formOpen} editing={editing} onClose={() => setFormOpen(false)} />

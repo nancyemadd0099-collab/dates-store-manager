@@ -876,11 +876,6 @@ export default function IssuesPage() {
         emptyIcon={<PackageMinus className="h-7 w-7" />}
         emptyTitle="لا توجد عمليات بيع"
         emptyDescription="جرّب تغيير البحث أو الفلتر، أو سجّل عملية بيع جديدة"
-        emptyAction={
-          <Button icon={<Plus className="h-4 w-4" />} onClick={openAdd}>
-            عملية بيع جديدة
-          </Button>
-        }
       />
 
       <IssueFormModal open={formOpen} editing={editing} onClose={() => setFormOpen(false)} />

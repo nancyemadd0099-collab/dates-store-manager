@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink as RouterNavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  ChevronLeft,
   LayoutDashboard,
   LayoutGrid,
   LogOut,
@@ -210,11 +209,6 @@ export default function DashboardLayout({ children }: { children?: ReactNode }) 
               </button>
               <div>
                 <h1 className="text-lg font-bold text-palm-900">{meta.title}</h1>
-                <div className="hidden items-center gap-1.5 text-xs text-sage-500 sm:flex">
-                  <span>الرئيسية</span>
-                  <ChevronLeft className="h-3 w-3" />
-                  <span className="font-medium text-palm-700">{meta.crumb}</span>
-                </div>
               </div>
             </div>
 

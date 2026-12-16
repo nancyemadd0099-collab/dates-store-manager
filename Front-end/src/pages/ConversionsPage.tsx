@@ -427,11 +427,6 @@ export default function ConversionsPage() {
         emptyIcon={<Repeat className="h-7 w-7" />}
         emptyTitle="لا توجد عمليات تحويل"
         emptyDescription="جرّب تغيير الفلتر، أو سجّل تحويلًا جديدًا"
-        emptyAction={
-          <Button icon={<Plus className="h-4 w-4" />} onClick={openAdd}>
-            تحويل جديد
-          </Button>
-        }
       />
 
       <ConversionFormModal open={formOpen} editing={editing} onClose={() => setFormOpen(false)} />

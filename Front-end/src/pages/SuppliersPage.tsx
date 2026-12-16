@@ -372,11 +372,6 @@ export default function SuppliersPage() {
         emptyIcon={<Truck className="h-7 w-7" />}
         emptyTitle="لا يوجد موردون مطابقون"
         emptyDescription="جرّب تغيير البحث أو الفلتر، أو أضف مورّدًا جديدًا"
-        emptyAction={
-          <Button icon={<Plus className="h-4 w-4" />} onClick={openAdd}>
-            إضافة مورّد
-          </Button>
-        }
       />
 
       <SupplierFormModal open={formOpen} editing={editing} onClose={() => setFormOpen(false)} />
