@@ -82,14 +82,17 @@ class ReceiptSerializer(serializers.ModelSerializer):
     total_weight_kg = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
     total_cost_sar = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
     total_cost_egp = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
+    total_cost_with_fridge_egp = serializers.DecimalField(
+        max_digits=18, decimal_places=2, read_only=True)
 
     class Meta:
         model = Receipt
         fields = (
             'id', 'reference', 'date', 'supplier', 'supplier_name', 'exchange_rate',
-            'invoice_ref', 'delivered_by', 'notes', 'items',
+            'fridge_cost_egp', 'invoice_ref', 'delivered_by', 'notes', 'items',
             'total_masters', 'total_cartons', 'total_weight_kg',
-            'total_cost_sar', 'total_cost_egp', 'created_by', 'created_by_name',
+            'total_cost_sar', 'total_cost_egp', 'total_cost_with_fridge_egp',
+            'created_by', 'created_by_name',
         )
         # created_by بيتحط تلقائي من المستخدم الحالي، ومينفعش يتبعت من الفرونت
         read_only_fields = ('id', 'reference', 'created_by')

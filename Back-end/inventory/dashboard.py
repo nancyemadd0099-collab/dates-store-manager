@@ -7,7 +7,9 @@ from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Batch, Conversion, Customer, DateVariety, StockMovement, Supplier
+from .models import (
+    Batch, Conversion, Customer, DateVariety, Receipt, StockMovement, Supplier,
+)
 from .money import money, percent
 from .serializers import StockMovementSerializer
 
@@ -48,7 +50,11 @@ class DashboardView(APIView):
         conv = conversions_p.aggregate(
             big=Sum('big_cartons'), small=Sum('small_cartons'), cost=Sum('conversion_cost_egp'))
         conversion_cost = conv['cost'] or ZERO
-        total_cost = cost + conversion_cost
+        # تكلفة الثلاجة: مصروف على الشحنة بتاريخ الاستلام، بيتخصم من الربح
+        fridge_cost = (
+            Receipt.objects.filter(date__gte=start, date__lte=today)
+            .aggregate(t=Sum('fridge_cost_egp'))['t'] or ZERO)
+        total_cost = cost + conversion_cost + fridge_cost
         net = revenue - total_cost
         purchases_egp = receipts_p.aggregate(t=Sum('cost_value_egp'))['t'] or ZERO
         stock_value_egp = all_moves.aggregate(t=Sum('cost_value_egp'))['t'] or ZERO
@@ -122,6 +128,7 @@ class DashboardView(APIView):
                 'revenue': money(revenue),
                 'cost_of_sold': money(cost),
                 'conversion_cost': money(conversion_cost),
+                'fridge_cost': money(fridge_cost),
                 'net_profit': money(net),
                 'profit_percent': percent(net, total_cost),
             },

@@ -28,6 +28,7 @@ interface HeaderForm {
   date: string;
   supplier: string;
   exchange_rate: string;
+  fridge_cost_egp: string;
   invoice_ref: string;
   delivered_by: string;
   notes: string;
@@ -44,6 +45,7 @@ const EMPTY_HEADER: HeaderForm = {
   date: '',
   supplier: '',
   exchange_rate: '',
+  fridge_cost_egp: '',
   invoice_ref: '',
   delivered_by: '',
   notes: '',
@@ -115,6 +117,7 @@ function ReceiptFormModal({
         date: editing.date,
         supplier: String(editing.supplier),
         exchange_rate: String(num(editing.exchange_rate)),
+        fridge_cost_egp: num(editing.fridge_cost_egp) ? String(num(editing.fridge_cost_egp)) : '',
         invoice_ref: editing.invoice_ref,
         delivered_by: editing.delivered_by,
         notes: editing.notes,
@@ -163,6 +166,7 @@ function ReceiptFormModal({
     if (!header.date) errs.date = 'التاريخ مطلوب';
     if (!header.supplier) errs.supplier = 'المورّد مطلوب';
     if (!(num(header.exchange_rate) > 0)) errs.exchange_rate = 'اكتب سعر صرف أكبر من صفر';
+    if (header.fridge_cost_egp !== '' && num(header.fridge_cost_egp) < 0) errs.fridge_cost_egp = 'التكلفة لازم تكون 0 أو أكتر';
     items.forEach((it, i) => {
       if (!it.variety) errs[`items.${i}.variety`] = 'الصنف مطلوب';
       const m = Number(it.masters);
@@ -183,6 +187,7 @@ function ReceiptFormModal({
       date: header.date,
       supplier: Number(header.supplier),
       exchange_rate: header.exchange_rate,
+      fridge_cost_egp: header.fridge_cost_egp === '' ? '0' : header.fridge_cost_egp,
       invoice_ref: header.invoice_ref.trim(),
       delivered_by: header.delivered_by.trim(),
       notes: header.notes.trim(),
@@ -259,6 +264,21 @@ function ReceiptFormModal({
               value={header.exchange_rate}
               onChange={(e) => setH('exchange_rate', e.target.value)}
               placeholder="مثال: 13.5"
+              dir="ltr"
+            />
+          </Field>
+          <Field
+            label="تكلفة الثلاجة (اختياري)"
+            error={errors.fridge_cost_egp}
+            hint="بالجنيه: بيدفعها صاحب المخزن للشحنة دي، وبتتخصم من الأرباح"
+          >
+            <TextInput
+              type="number"
+              min="0"
+              step="0.01"
+              value={header.fridge_cost_egp}
+              onChange={(e) => setH('fridge_cost_egp', e.target.value)}
+              placeholder="مثال: 3000"
               dir="ltr"
             />
           </Field>
@@ -370,7 +390,7 @@ function ReceiptFormModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 rounded-lg bg-palm-50 px-4 py-3 sm:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 rounded-lg bg-palm-50 px-4 py-3 sm:grid-cols-3 lg:grid-cols-6">
           <div>
             <p className="text-[11px] text-palm-700">إجمالي الماستر</p>
             <p className="font-bold tabular-nums text-palm-900">{formatNumber(totals.masters)}</p>
@@ -390,6 +410,10 @@ function ReceiptFormModal({
           <div>
             <p className="text-[11px] text-palm-700">الإجمالي بالجنيه</p>
             <p className="font-bold tabular-nums text-palm-900">{formatMoney(totals.egp)}</p>
+          </div>
+          <div>
+            <p className="text-[11px] text-palm-700">الإجمالي شامل الثلاجة</p>
+            <p className="font-bold tabular-nums text-palm-900">{formatMoney(totals.egp + num(header.fridge_cost_egp))}</p>
           </div>
         </div>
 
@@ -422,6 +446,7 @@ function ReceiptViewModal({
     ['المورّد', receipt.supplier_name],
     ['تاريخ الاستلام', formatDate(receipt.date)],
     ['سعر التحويل', `${formatNumber(receipt.exchange_rate, 4)} جنيه لكل ريال`],
+    ['تكلفة الثلاجة', num(receipt.fridge_cost_egp) ? formatMoney(receipt.fridge_cost_egp) : '—'],
     ['مرجع الفاتورة', receipt.invoice_ref || '—'],
     ['المُسلِّم', receipt.delivered_by || '—'],
     ['سجّلها', receipt.created_by_name],
@@ -455,7 +480,7 @@ function ReceiptViewModal({
         title="فاتورة مورّد (شحنة واردة)"
         reference={receipt.reference}
         date={receipt.date}
-        meta={info}
+        meta={info.filter(([k]) => k !== 'تكلفة الثلاجة')}
         columns={['الصنف', 'الماستر', 'الكراتين', 'الوزن', 'السعر بالريال', 'السعر بالجنيه']}
         rows={receipt.items.map((i) => [
           i.variety_name,

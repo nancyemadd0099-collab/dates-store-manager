@@ -91,6 +91,57 @@ class ReceiptTests(InventoryBaseTest):
         self.assertEqual(move.cost_value_egp, D(3750))
         self.assertEqual(batch.big_unit_cost_egp, D('46.875'))
 
+    def test_fridge_cost_is_shipment_expense_deducted_from_profit(self):
+        # الثلاجة مصروف على الشحنة كلها: متتقسمش على الأصناف ومبتغيّرش تكلفة الكرتونة
+        v2 = DateVariety.objects.create(name_ar='صقعي', code='SQE')
+        r = self.client.post('/api/receipts/', {
+            'date': str(self.today), 'supplier': self.supplier.id, 'exchange_rate': '15',
+            'fridge_cost_egp': '3000',
+            'items': [
+                {'variety': self.variety.id, 'masters': 20, 'total_price_sar': '250'},
+                {'variety': v2.id, 'masters': 10, 'total_price_sar': '100'},
+            ],
+        }, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(D(r.data['fridge_cost_egp']), D(3000))
+        self.assertEqual(D(r.data['total_cost_egp']), D(5250))              # الشراء بس
+        self.assertEqual(D(r.data['total_cost_with_fridge_egp']), D(8250))
+        b1 = ReceiptItem.objects.get(receipt_id=r.data['id'], variety=self.variety).batch
+        self.assertEqual(b1.total_cost_egp, D(3750))                        # من غير ثلاجة
+        self.assertEqual(b1.big_unit_cost_egp, D('46.875'))
+        i = self.post_issue(b1, big=10, big_price='150')
+        self.assertEqual(i.status_code, 201, i.data)
+        self.assertEqual(D(i.data['profit']['cost']), D('468.75'))          # تكلفة الكرتونة زي ما هي
+
+        # الداشبورد: الربح = 1500 - 468.75 - 3000
+        d = self.client.get('/api/dashboard/').data['profit']
+        self.assertEqual(D(d['fridge_cost']), D(3000))
+        self.assertEqual(D(d['net_profit']), D('1500') - D('468.75') - D(3000))
+
+        # تقرير الأرباح بالشحنة
+        rep = self.client.get('/api/reports/profit-loss/?group_by=shipment').data
+        self.assertEqual(D(rep['totals']['fridge_cost']), D(3000))
+        self.assertEqual(D(rep['totals']['profit']), D('1500') - D('468.75') - D(3000))
+
+    def test_fridge_cost_default_zero_and_not_negative(self):
+        r = self.post_receipt()
+        self.assertEqual(D(r.data['fridge_cost_egp']), D(0))
+        self.assertEqual(D(r.data['total_cost_with_fridge_egp']), D(3750))
+        bad = self.client.post('/api/receipts/', {
+            'date': str(self.today), 'supplier': self.supplier.id, 'exchange_rate': '15',
+            'fridge_cost_egp': '-5',
+            'items': [{'variety': self.variety.id, 'masters': 4, 'total_price_sar': '50'}],
+        }, format='json')
+        self.assertEqual(bad.status_code, 400)
+
+    def test_edit_receipt_updates_fridge_cost(self):
+        r = self.post_receipt()
+        e = self.client.patch(f"/api/receipts/{r.data['id']}/", {'fridge_cost_egp': '800'}, format='json')
+        self.assertEqual(e.status_code, 200, e.data)
+        batch = ReceiptItem.objects.get(receipt_id=r.data['id']).batch
+        self.assertEqual(D(e.data['fridge_cost_egp']), D(800))
+        self.assertEqual(StockMovement.objects.get(batch=batch).cost_value_egp, D(3750))   # الشراء ما اتغيرش
+
     def test_weight_is_calculated_not_entered(self):
         r = self.client.post('/api/receipts/', {
             'date': str(self.today), 'supplier': self.supplier.id, 'exchange_rate': '15',

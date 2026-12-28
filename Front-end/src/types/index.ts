@@ -86,6 +86,8 @@ export interface Receipt {
   total_weight_kg: Decimal;
   total_cost_sar: Decimal;
   total_cost_egp: Decimal;
+  fridge_cost_egp: Decimal;
+  total_cost_with_fridge_egp: Decimal;
   created_by: number;
   created_by_name: string;
 }
@@ -100,6 +102,7 @@ export interface ReceiptWrite {
   date: string;
   supplier: number;
   exchange_rate: string | number;
+  fridge_cost_egp?: string | number;
   invoice_ref?: string;
   delivered_by?: string;
   notes?: string;
@@ -360,6 +363,7 @@ export interface DashboardData {
     revenue: Decimal;
     cost_of_sold: Decimal;
     conversion_cost: Decimal;
+    fridge_cost: Decimal;
     net_profit: Decimal;
     profit_percent: Decimal | null;
   };

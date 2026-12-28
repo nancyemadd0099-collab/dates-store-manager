@@ -193,6 +193,10 @@ class Batch(models.Model):
         'سعر صرف الريال بالجنيه', max_digits=12, decimal_places=4,
     )
     initial_masters = models.PositiveIntegerField('عدد الماستر الأولي')
+    # نصيب الدفعة من تكلفة تخزين الثلاجة للشحنة (جنيه). بيدخل في تكلفة الدفعة
+    fridge_cost_egp = models.DecimalField(
+        'نصيب الدفعة من تكلفة الثلاجة (جنيه)', max_digits=14, decimal_places=2, default=0,
+    )
 
     class Meta:
         ordering = ['receipt_date', 'id']
@@ -213,8 +217,8 @@ class Batch(models.Model):
 
     @property
     def total_cost_egp(self):
-        """إجمالي الدفعة بالجنيه = السعر بالريال × سعر صرف الشحنة"""
-        return (self.total_cost_sar * self.exchange_rate).quantize(TWO_PLACES)
+        """إجمالي الدفعة بالجنيه = (السعر بالريال × سعر الصرف) + نصيبها من الثلاجة"""
+        return ((self.total_cost_sar * self.exchange_rate) + self.fridge_cost_egp).quantize(TWO_PLACES)
 
     @property
     def big_unit_cost_egp(self):
@@ -255,6 +259,11 @@ class Receipt(models.Model):
         validators=[MinValueValidator(Decimal('0.0001'))],
     )
     invoice_ref = models.CharField('مرجع الفاتورة', max_length=50, blank=True)
+    # تكلفة تخزين الشحنة في الثلاجة (بالجنيه) بيدفعها صاحب المخزن، وبتتخصم من الأرباح
+    fridge_cost_egp = models.DecimalField(
+        'تكلفة الثلاجة (جنيه)', max_digits=14, decimal_places=2, default=0,
+        validators=[MinValueValidator(Decimal('0'))],
+    )
     delivered_by = models.CharField('اسم المُسلِّم', max_length=100, blank=True)
     notes = models.TextField('ملاحظات', blank=True)
     # بيتسجل تلقائي باسم المستخدم
@@ -294,7 +303,12 @@ class Receipt(models.Model):
 
     @property
     def total_cost_egp(self):
+        """تكلفة الشراء بالجنيه (من غير الثلاجة)"""
         return (self.total_cost_sar * self.exchange_rate).quantize(TWO_PLACES)
+
+    @property
+    def total_cost_with_fridge_egp(self):
+        return (self.total_cost_egp + self.fridge_cost_egp).quantize(TWO_PLACES)
 
 
 class ReceiptItem(models.Model):

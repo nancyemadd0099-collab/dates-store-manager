@@ -262,6 +262,10 @@ function DashboardBody({ data, fading }: { data: DashboardData; fading: boolean 
               <dt className="text-sage-600">تكلفة التحويل</dt>
               <dd className="font-semibold tabular-nums text-red-600">− {formatMoney(p.conversion_cost)}</dd>
             </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-sage-600">تكلفة الثلاجة</dt>
+              <dd className="font-semibold tabular-nums text-red-600">− {formatMoney(p.fridge_cost)}</dd>
+            </div>
             <div className="flex items-center justify-between gap-3 border-t border-sage-200 pt-3">
               <dt className="font-semibold text-palm-900">صافي الربح</dt>
               <dd className={`text-base font-bold tabular-nums ${net >= 0 ? 'text-palm-700' : 'text-red-600'}`}>
